@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Website Streams</title></head>
+<body>
+<div id="WebsiteStreamsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox,emby-select">
+    <div data-role="content">
+        <div class="content-primary">
+            <style>
+                #WebsiteStreamsConfigPage form { max-width: 50em; }
+                #WebsiteStreamsConfigPage h2 { margin: 0 0 .3em; }
+                #WebsiteStreamsConfigPage h3 { margin: 1.8em 0 .6em; font-size: 1.1em; font-weight: 600; }
+                #WebsiteStreamsConfigPage .ws-lead { margin: 0 0 1em; opacity: .75; }
+                #WebsiteStreamsConfigPage .ws-site { margin: 0 0 1em; padding: 1em; border: 1px solid rgba(128,128,128,.2); border-radius: 8px; background: rgba(128,128,128,.09); }
+                #WebsiteStreamsConfigPage .ws-head { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin: 0 0 .8em; }
+                #WebsiteStreamsConfigPage .ws-head b { font-size: 1.05em; }
+                #WebsiteStreamsConfigPage .ws-site label, #WebsiteStreamsConfigPage .ws-options label { display: block; margin: 0 0 1em; font-size: .92em; }
+                #WebsiteStreamsConfigPage .ws-site .ws-on { display: flex; align-items: center; gap: .5em; margin: 0; }
+                #WebsiteStreamsConfigPage .ws-text { display: block; width: 100%; box-sizing: border-box; margin-top: .3em; padding: .55em .6em; background: #292929; color: inherit; border: 1px solid rgba(255,255,255,.16); border-radius: 4px; font: inherit; }
+                #WebsiteStreamsConfigPage textarea.ws-text { font-family: monospace; font-size: 1em; }
+                #WebsiteStreamsConfigPage .ws-help { display: block; margin-top: .35em; opacity: .7; }
+                #WebsiteStreamsConfigPage .ws-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; }
+                #WebsiteStreamsConfigPage .ws-row button { margin: 0; }
+                #WebsiteStreamsConfigPage .ws-row select { width: auto; min-width: 14em; margin: 0; }
+                #WebsiteStreamsConfigPage .ws-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16em, 100%), 1fr)); gap: 0 1em; }
+                #WebsiteStreamsConfigPage .ws-result { margin: .8em 0 0; padding: 0; list-style: none; font-size: .92em; }
+                #WebsiteStreamsConfigPage .ws-result li { margin: .25em 0; overflow-wrap: anywhere; }
+                #WebsiteStreamsConfigPage .ws-msg { margin: .8em 0 0; min-height: 1.4em; }
+                #WebsiteStreamsConfigPage .ws-err { color: #ff6b6b; }
+                #WebsiteStreamsConfigPage .ws-ok { color: #52b54b; }
+            </style>
+
+            <form id="WsForm" autocomplete="off" novalidate>
+                <h2>Website Streams</h2>
+                <p class="ws-lead">What you add here shows up in Jellyfin as a channel called Website Streams, which people can browse, search and play. Choose who sees it under Users, on each user's Access tab.</p>
+
+                <h3>Websites</h3>
+                <div id="WsSites"></div>
+                <div class="ws-row">
+                    <select id="WsType" class="ws-text" aria-label="Kind of website"></select>
+                    <button is="emby-button" type="button" class="raised emby-button" id="WsAdd"><span>Add</span></button>
+                </div>
+
+                <h3>Options</h3>
+                <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="UseInSearch" /><span>Show website videos in Jellyfin's search</span></label>
+                <div class="ws-options">
+                    <label>Videos in each category<input class="ws-text" type="number" id="ItemsPerCategory" min="10" max="200" /></label>
+                    <label>Read the lists again after (minutes)<input class="ws-text" type="number" id="RefreshMinutes" min="1" max="1440" /></label>
+                    <label>Longest wait in a search (seconds)<input class="ws-text" type="number" id="SearchSeconds" min="1" max="15" /></label>
+                    <label>Picture size<select class="ws-text" id="MaxHeight">
+                        <option value="0">Best available</option>
+                        <option value="1080">Up to 1080p</option>
+                        <option value="720">Up to 720p</option>
+                        <option value="480">Up to 480p</option>
+                    </select></label>
+                </div>
+
+                <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+                <div class="ws-msg" id="WsMsg" role="status"></div>
+            </form>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginId = 'b7d1f0c4-5a0e-4c39-9d5e-2f6c81a3e7d4';
+            var page = document.querySelector('#WebsiteStreamsConfigPage');
+            var numbers = ['ItemsPerCategory', 'RefreshMinutes', 'SearchSeconds', 'MaxHeight'];
+            var types = [];
+            var sites = [];
+
+            function $(id) { return page.querySelector('#' + id); }
+            function say(text, kind) { $('WsMsg').textContent = text; $('WsMsg').className = 'ws-msg' + (kind ? ' ws-' + kind : ''); }
+            function typeOf(site) { return types.filter(function (t) { return t.Type === site.Type; })[0] || { Name: site.Type, Categories: '' }; }
+            function make(tag, cls, text) {
+                var el = document.createElement(tag);
+                if (cls) { el.className = cls; }
+                if (text) { el.textContent = text; }
+                return el;
+            }
+
+            function button(text, onClick) {
+                var b = make('button', 'raised emby-button');
+                b.type = 'button';
+                b.appendChild(make('span', '', text));
+                b.addEventListener('click', onClick);
+                return b;
+            }
+
+            function field(site, key, label, help, placeholder, rows) {
+                var box = make('label', '', label);
+                var input = make(rows ? 'textarea' : 'input', 'ws-text');
+                if (rows) { input.rows = rows; input.spellcheck = false; }
+                input.value = site[key] || '';
+                input.placeholder = placeholder || '';
+                input.addEventListener('input', function () { site[key] = input.value; });
+                box.appendChild(input);
+                if (help) { box.appendChild(make('span', 'ws-help', help)); }
+                return box;
+            }
+
+            function card(site) {
+                var type = typeOf(site);
+                var box = make('div', 'ws-site');
+                var head = make('div', 'ws-head');
+                head.appendChild(make('b', '', type.Name));
+                var on = make('label', 'ws-on');
+                var check = make('input');
+                check.type = 'checkbox';
+                check.checked = site.Enabled !== false;
+                check.addEventListener('change', function () { site.Enabled = check.checked; });
+                on.appendChild(check);
+                on.appendChild(make('span', '', 'Show'));
+                head.appendChild(on);
+                box.appendChild(head);
+
+                box.appendChild(field(site, 'Name', 'Name in Jellyfin', '', type.Name));
+                if (site.Type === 'feed') {
+                    box.appendChild(field(site, 'Url', 'Feed address', 'The website\'s own RSS or Atom feed with videos in it, such as a video podcast.', 'https://'));
+                } else {
+                    var help = site.Type === 'archive'
+                        ? 'One per line: a name, then | and the collection\'s id, which is the last part of its address on archive.org. Search looks in these collections only. Empty uses the ones shown.'
+                        : 'One per line: a name, then | and the words to look for. Empty uses the ones shown.';
+                    box.appendChild(field(site, 'Categories', 'Categories', help, type.Categories, 6));
+                }
+
+                var result = make('ul', 'ws-result');
+                var row = make('div', 'ws-row');
+                var test = button('Test', function () {
+                    test.disabled = true;
+                    result.textContent = '';
+                    result.appendChild(make('li', '', 'Testing…'));
+                    ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('WebsiteStreams/Test'), data: JSON.stringify(site), contentType: 'application/json', dataType: 'json' }).then(function (lines) {
+                        result.textContent = '';
+                        lines.forEach(function (l) { result.appendChild(make('li', l.Ok ? 'ws-ok' : 'ws-err', l.Text)); });
+                    }, function () {
+                        result.textContent = '';
+                        result.appendChild(make('li', 'ws-err', 'The test couldn\'t run.'));
+                    }).then(function () { test.disabled = false; });
+                });
+                row.appendChild(test);
+                row.appendChild(button('Remove', function () { sites.splice(sites.indexOf(site), 1); draw(); }));
+                box.appendChild(row);
+                box.appendChild(result);
+                return box;
+            }
+
+            function draw() {
+                var box = $('WsSites');
+                box.textContent = '';
+                sites.forEach(function (s) { box.appendChild(card(s)); });
+                if (!sites.length) { box.appendChild(make('p', 'ws-lead', 'No websites yet. Pick one below and press Add, then Save.')); }
+            }
+
+            function fill(c) {
+                sites = c.Sites || [];
+                numbers.forEach(function (id) { $(id).value = c[id]; });
+                $('UseInSearch').checked = c.UseInSearch;
+                draw();
+            }
+
+            $('WsAdd').addEventListener('click', function () {
+                sites.push({ Id: '', Enabled: true, Type: $('WsType').value, Name: '', Url: '', Categories: '' });
+                draw();
+            });
+
+            $('WsForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                if (sites.some(function (s) { return s.Type === 'feed' && !/^https?:\/\/[^/]/i.test((s.Url || '').trim()); })) {
+                    say('Each feed needs an address that starts with http:// or https://.', 'err');
+                    return;
+                }
+                say('Saving…');
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    c.Sites = sites;
+                    numbers.forEach(function (id) { var n = parseInt($(id).value, 10); if (!isNaN(n)) { c[id] = n; } });
+                    c.UseInSearch = $('UseInSearch').checked;
+                    return ApiClient.updatePluginConfiguration(pluginId, c);
+                }).then(function () {
+                    // Read back, because the server fills in ids and corrects numbers that are out of range.
+                    return ApiClient.getPluginConfiguration(pluginId);
+                }).then(function (c) { fill(c); say('Saved.', 'ok'); }, function () { say('Couldn\'t save the settings.', 'err'); });
+            });
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                Promise.all([
+                    ApiClient.getJSON(ApiClient.getUrl('WebsiteStreams/Types')),
+                    ApiClient.getPluginConfiguration(pluginId)
+                ]).then(function (r) {
+                    types = r[0];
+                    $('WsType').textContent = '';
+                    types.forEach(function (t) {
+                        var o = make('option', '', t.Name);
+                        o.value = t.Type;
+                        $('WsType').appendChild(o);
+                    });
+                    fill(r[1]);
+                }).catch(function () {
+                    say('Couldn\'t load the settings. Reload the page to try again.', 'err');
+                }).then(function () { Dashboard.hideLoadingMsg(); });
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>
