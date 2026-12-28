@@ -1,0 +1,45 @@
+# Website Streams
+
+Adds a channel to Jellyfin with videos and live streams from websites that offer them through an official API or feed. People browse it, search it and play from it in the Jellyfin app they already use.
+
+- **Internet Archive:** films from the collections you choose. The Prelinger Archives, classic TV commercials and NASA are set up to begin with.
+- **NASA:** videos from the NASA Image and Video Library, in categories you choose.
+- **Video feeds:** any website that publishes its videos as an RSS or Atom feed, including video podcasts. Live streams in a feed (HLS) work too.
+- **In Jellyfin's search:** searching in Jellyfin also asks the websites, and shows what they find under Videos. You can turn this off.
+- **Fresh links:** the plugin asks the website for the video's address when someone presses play, so links that expire keep working.
+- **Per person:** the channel follows Jellyfin's own channel access, on each user's **Access** tab.
+
+## What it doesn't do
+
+- It doesn't play copy-protected streams, or get around a website's sign-in, payment or viewing limits.
+- It doesn't pull streams out of ordinary web pages. A website needs an official API or a feed.
+
+You're responsible for having the right to show a website's videos to the people who use your server.
+
+## Install
+
+1. In Jellyfin, open **Dashboard → Plugins → Repositories**, click **+** and add:
+   - Name: `KyleRobi Beta`
+   - URL: `https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest-beta.json`
+2. Open the plugin **Catalog**, install **Website Streams** and restart Jellyfin.
+
+Requires Jellyfin 12 or newer.
+
+## Set it up
+
+1. Open **Dashboard → Website Streams**, pick a kind of website and press **Add**.
+2. Change the categories if you like, and press **Test** to see whether each one works.
+3. Press **Save**. The channel appears on the home screen after a reload.
+
+The **Read website lists** task (**Dashboard → Scheduled Tasks**) reads every category every six hours, so videos can be found before anyone has opened their category.
+
+## Good to know
+
+- Streams pass through your server, which repackages them for each device and converts them when a device needs it. That uses your internet connection, and sometimes the processor.
+- The latest 300 videos found by searches are kept for up to seven days in a **Found by search** folder that everyone with access to the channel can open. It doesn't say who searched.
+- When a website can't be reached, the videos that were already listed stay.
+- Links to devices on your local network are refused, unless they're on the same host as the feed you entered.
+
+## Build
+
+`./build.sh` builds `dist/Jellyfin.Plugin.WebsiteStreams.dll` with the official .NET SDK image.
