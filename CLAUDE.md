@@ -9,12 +9,14 @@ Jellyfin plugin (C#, `Jellyfin.Plugin.WebsiteStreams/`) that shows videos and li
 - A website is one class: `Sites/ISiteReader`, registered in `ServiceRegistrator`. Nothing else has to change, except a hint in `configPage.html` if it needs its own settings.
 
 - `Sites/SiteFinder` adds a website from its address: known ones, PeerTube (`/api/v1/config`), or a feed named in the page's header (`<link rel="alternate">`). It never looks for streams in the page. The menu in the settings is `SiteFinder.Known`.
+- `Sites/IptvReader` reads M3U playlists. Groups come from the playlist, so categories are asynchronous (`GetCategoriesAsync`), and more than 20 are combined by `IptvGroups` (id `*Sports`, with the original groups inside). Item ids come from names, never from addresses: those often hold a sign-in, so keep them out of messages and logs too. It isn't read ahead (`ReadAhead`), or a large playlist would be stored whole. No built-in playlists.
 - Checked and left out: ESA (no feed or API; its list is only a web page) and the US House (live video is on YouTube, and its terms only allow news and public affairs use).
 
 ## How it hooks into Jellyfin
 
 - `WebsiteChannel` is an `IChannel`. Jellyfin stores the listed items and **deletes** those that a new list leaves out, with favourites and progress. So a failed read throws or returns the last good list, never an empty one, and an item someone is watching is always kept.
 - An item can be in one folder only, so `ItemKey` includes the folder. Items are never renamed once stored, so a live stream's key includes its title.
+- Live sources set `AnalyzeDurationMs`. Without it, Jellyfin keeps reading a stream that never ends until it gives up.
 - Items have no path. Jellyfin then takes its own media source for a placeholder and only uses the one from `GetChannelItemMediaInfo`.
 - Jellyfin caches lists per `DataVersion` and `GetCacheKey`. Both must never return to an earlier value (`SavedAt`, `FoundItems.Version`), or an old answer comes back for items that were deleted.
 - `WebsiteSearchProvider` is an `IExternalSearchProvider`. As soon as one returns anything, Jellyfin drops its own library's results, so the provider passes those on.

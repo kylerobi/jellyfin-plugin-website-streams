@@ -17,6 +17,17 @@ public interface ISiteReader
     /// <summary>Gets the categories to show. A single one is shown without a folder of its own.</summary>
     IReadOnlyList<SiteCategory> Categories(SiteConfig site);
 
+    /// <summary>Gets the categories to show, for a website that has to be asked which ones there are.</summary>
+    /// <param name="site">The website.</param>
+    /// <param name="parentId">The category to look in, or null for the website itself.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>The categories. None inside a category means that it holds videos.</returns>
+    Task<IReadOnlyList<SiteCategory>> GetCategoriesAsync(SiteConfig site, string? parentId, CancellationToken cancellationToken)
+        => Task.FromResult(parentId is null ? Categories(site) : []);
+
+    /// <summary>Gets a value indicating whether to read all categories now and then. Not needed when a search finds everything anyway.</summary>
+    bool ReadAhead => true;
+
     /// <summary>Gets what a category holds, most interesting first.</summary>
     Task<IReadOnlyList<SiteItem>> GetItemsAsync(SiteConfig site, string categoryId, int limit, CancellationToken cancellationToken);
 

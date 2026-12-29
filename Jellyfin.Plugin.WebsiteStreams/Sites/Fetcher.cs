@@ -39,7 +39,8 @@ public sealed class Fetcher : IDisposable
     /// <param name="ownHost">The host the administrator entered, which may be on the local network; others may not.</param>
     /// <param name="cancellationToken">Stops waiting. The download itself goes on for the others.</param>
     /// <param name="headers">Extra request headers. They don't count as part of the address.</param>
-    public async Task<string> GetTextAsync(Uri address, TimeSpan keep, string? ownHost, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? headers = null)
+    /// <param name="maxBytes">The largest answer to accept.</param>
+    public async Task<string> GetTextAsync(Uri address, TimeSpan keep, string? ownHost, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? headers = null, int maxBytes = MaxBytes)
     {
         var key = ownHost + " " + address.AbsoluteUri;
         Task<string> task;
@@ -56,7 +57,7 @@ public sealed class Fetcher : IDisposable
                     }
                 }
 
-                entry = (now, Task.Run(() => DownloadAsync(address, ownHost, headers, null), CancellationToken.None));
+                entry = (now, Task.Run(() => DownloadAsync(address, ownHost, headers, null, maxBytes), CancellationToken.None));
                 _kept[key] = entry;
             }
 
@@ -68,7 +69,7 @@ public sealed class Fetcher : IDisposable
 
     /// <summary>Sends a form and gets the answer, which is never kept.</summary>
     public Task<string> PostAsync(Uri address, IReadOnlyDictionary<string, string> form, string? ownHost, CancellationToken cancellationToken)
-        => DownloadAsync(address, ownHost, null, form).WaitAsync(cancellationToken);
+        => DownloadAsync(address, ownHost, null, form, MaxBytes).WaitAsync(cancellationToken);
 
     /// <summary>Refuses addresses on the local network, so a website can't point Jellyfin at devices in the home.</summary>
     public static async Task CheckAddressAsync(Uri address, string? ownHost, CancellationToken cancellationToken)
@@ -166,13 +167,13 @@ public sealed class Fetcher : IDisposable
             && proxy.Port == target.Port
             && string.Equals(proxy.IdnHost, target.Host, StringComparison.OrdinalIgnoreCase);
 
-    private async Task<string> DownloadAsync(Uri address, string? ownHost, IReadOnlyDictionary<string, string>? headers, IReadOnlyDictionary<string, string>? form)
+    private async Task<string> DownloadAsync(Uri address, string? ownHost, IReadOnlyDictionary<string, string>? headers, IReadOnlyDictionary<string, string>? form, int maxBytes)
     {
         var gate = _perHost.GetOrAdd(address.Host, _ => new SemaphoreSlim(2));
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            using var limit = new CancellationTokenSource(Timeout);
+            using var limit = new CancellationTokenSource(maxBytes > MaxBytes ? Timeout * 3 : Timeout);
             using var request = new HttpRequestMessage(form is null ? HttpMethod.Get : HttpMethod.Post, address);
             request.Content = form is null ? null : new FormUrlEncodedContent(form);
             foreach (var (name, value) in headers ?? new Dictionary<string, string>())
@@ -193,7 +194,7 @@ public sealed class Fetcher : IDisposable
             int read;
             while ((read = await body.ReadAsync(buffer, limit.Token).ConfigureAwait(false)) > 0)
             {
-                if (copy.Length + read > MaxBytes)
+                if (copy.Length + read > maxBytes)
                 {
                     throw new SiteException($"The answer from {address.Host} is too large.");
                 }

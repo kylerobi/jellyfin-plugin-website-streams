@@ -6,7 +6,7 @@ namespace Jellyfin.Plugin.WebsiteStreams.Sites;
 
 /// <summary>
 /// Works out how to add a website from just its address: one this plugin knows, one that runs PeerTube, or one that
-/// links to its own video feed. It never looks for streams in the page itself.
+/// links to its own video feed. An IPTV playlist's address works too. It never looks for streams in the page itself.
 /// </summary>
 public sealed partial class SiteFinder(Fetcher fetcher, FeedReader feeds)
 {
@@ -115,7 +115,17 @@ public sealed partial class SiteFinder(Fetcher fetcher, FeedReader feeds)
 
     private async Task<SiteConfig> FeedAsync(Uri website, CancellationToken cancellationToken)
     {
-        var page = await fetcher.GetTextAsync(website, TimeSpan.FromMinutes(1), website.Host, cancellationToken).ConfigureAwait(false);
+        var page = await fetcher.GetTextAsync(website, TimeSpan.FromMinutes(1), website.Host, cancellationToken, maxBytes: IptvReader.MaxBytes).ConfigureAwait(false);
+        if (IptvReader.IsList(page))
+        {
+            return new SiteConfig { Type = "iptv", Name = website.Host, Url = website.AbsoluteUri };
+        }
+
+        if (IptvReader.IsStream(page))
+        {
+            throw new SiteException("This is the address of one stream, not of a website or a list of channels.");
+        }
+
         if (await VideosInAsync(website).ConfigureAwait(false))
         {
             return Feed(website);

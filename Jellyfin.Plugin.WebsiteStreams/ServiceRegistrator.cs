@@ -22,6 +22,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ISiteReader, NasaReader>();
         serviceCollection.AddSingleton<ISiteReader, OceanTodayReader>();
         serviceCollection.AddSingleton<ISiteReader, PeerTubeReader>();
+        serviceCollection.AddSingleton<ISiteReader, IptvReader>();
         serviceCollection.AddSingleton<FeedReader>();
         serviceCollection.AddSingleton<ISiteReader>(services => services.GetRequiredService<FeedReader>());
         serviceCollection.AddSingleton<SiteReaders>();

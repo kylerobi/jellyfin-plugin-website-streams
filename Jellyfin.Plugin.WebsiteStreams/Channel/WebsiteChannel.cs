@@ -19,6 +19,7 @@ public sealed class WebsiteChannel(SiteReaders readers, StreamOpener opener, Fou
     : IChannel, IHasCacheKey, IRequiresMediaInfoCallback
 {
     private readonly ConcurrentDictionary<string, IReadOnlyList<SiteItem>> _lastGood = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, IReadOnlyList<SiteCategory>> _lastCategories = new(StringComparer.Ordinal);
 
     public string Name => Plugin.ChannelName;
 
@@ -135,13 +136,42 @@ public sealed class WebsiteChannel(SiteReaders readers, StreamOpener opener, Fou
 
     private async Task<List<ChannelItemInfo>> SiteAsync(SiteConfig site, ItemKey? folder, CancellationToken cancellationToken)
     {
-        var categories = readers.For(site)?.Categories(site) ?? [];
+        var categories = await CategoriesAsync(site, null, cancellationToken).ConfigureAwait(false);
         return categories.Count == 1
             ? await CategoryAsync(site, categories[0].Id, folder, cancellationToken).ConfigureAwait(false)
-            : categories.Select(c => Folder(ItemKey.ForCategory(site.Id, c.Id), c.Name)).ToList();
+            : Folders(site, categories);
     }
 
     private async Task<List<ChannelItemInfo>> CategoryAsync(SiteConfig site, string categoryId, ItemKey? folder, CancellationToken cancellationToken)
+    {
+        var inner = await CategoriesAsync(site, categoryId, cancellationToken).ConfigureAwait(false);
+        return inner.Count > 0 ? Folders(site, inner) : await VideosAsync(site, categoryId, folder, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static List<ChannelItemInfo> Folders(SiteConfig site, IReadOnlyList<SiteCategory> categories)
+        => categories.Select(c => Folder(ItemKey.ForCategory(site.Id, c.Id), c.Name)).ToList();
+
+    private async Task<IReadOnlyList<SiteCategory>> CategoriesAsync(SiteConfig site, string? parentId, CancellationToken cancellationToken)
+    {
+        var name = $"{site.Id} {site.Type} {site.Url} {site.Categories}\n{parentId}";
+        try
+        {
+            return _lastCategories[name] = readers.For(site) is { } reader ? await reader.GetCategoriesAsync(site, parentId, cancellationToken).ConfigureAwait(false) : [];
+        }
+        catch (SiteException ex)
+        {
+            // As with the videos: an empty list would delete the folders with everything in them.
+            logger.LogWarning("{Site} can't be read: {Reason}", NameOf(site), ex.Message);
+            if (_lastCategories.TryGetValue(name, out var categories))
+            {
+                return categories;
+            }
+
+            throw;
+        }
+    }
+
+    private async Task<List<ChannelItemInfo>> VideosAsync(SiteConfig site, string categoryId, ItemKey? folder, CancellationToken cancellationToken)
     {
         var name = $"{site.Id} {site.Type} {site.Url} {categoryId}";
         IReadOnlyList<SiteItem> items;

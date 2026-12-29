@@ -25,14 +25,14 @@ public sealed class ChannelBrowser(SiteReaders readers, FoundItems found, IServi
     /// <summary>Reads every category of every website.</summary>
     public async Task ReadAllAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
-        var folders = new Queue<BaseItem>((await OpenAsync(null, cancellationToken).ConfigureAwait(false)).Where(i => i is Folder));
+        var folders = new Queue<BaseItem>((await OpenAsync(null, cancellationToken).ConfigureAwait(false)).Where(ToRead));
         var done = 0;
         while (folders.TryDequeue(out var folder))
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                foreach (var inner in (await OpenAsync(folder, cancellationToken).ConfigureAwait(false)).Where(i => i is Folder))
+                foreach (var inner in (await OpenAsync(folder, cancellationToken).ConfigureAwait(false)).Where(ToRead))
                 {
                     folders.Enqueue(inner);
                 }
@@ -45,6 +45,10 @@ public sealed class ChannelBrowser(SiteReaders readers, FoundItems found, IServi
             done++;
             progress.Report(100.0 * done / (done + folders.Count));
         }
+
+        bool ToRead(BaseItem item)
+            => item is Folder && (ItemKey.Parse(item.ExternalId) is not { SiteId.Length: > 0 } key
+                || Plugin.Settings.Site(key.SiteId) is { } site && readers.For(site)?.ReadAhead == true);
     }
 
     /// <summary>Asks the websites, and returns the stored items they found, best first.</summary>

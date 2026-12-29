@@ -8,6 +8,7 @@ Adds a channel to Jellyfin with videos and live streams from websites that offer
 - **Blender:** the Blender Studio's animated films, and Blender's other videos.
 - **PeerTube:** any website that runs PeerTube, including its live streams. You choose the channels.
 - **Video feeds:** any website that publishes its videos as an RSS or Atom feed, including video podcasts. Live streams in a feed (HLS) work too.
+- **IPTV playlists:** the channels and videos in an M3U playlist, sorted into the playlist's own groups. When it has more than 20, they're combined into broad ones like Sports, News and Movies, with the original groups inside.
 - **In Jellyfin's search:** searching in Jellyfin also asks the websites, and shows what they find under Videos. You can turn this off.
 - **Fresh links:** the plugin asks the website for the video's address when someone presses play, so links that expire keep working.
 - **Per person:** the channel follows Jellyfin's own channel access, on each user's **Access** tab.
@@ -30,11 +31,20 @@ Requires Jellyfin 12 or newer.
 
 ## Set it up
 
-1. Open **Dashboard → Website Streams**. Choose a website from the menu and press **Add**, or type a website's address and press **Find and add**. That works for the websites in the menu, for PeerTube websites, and for websites that link to their own video feed.
+1. Open **Dashboard → Website Streams**. Choose a website from the menu and press **Add**, or type a website's address and press **Find and add**. That works for the websites in the menu, for PeerTube websites, for websites that link to their own video feed, and for the address of an IPTV playlist.
 2. Change the categories if you like, and press **Test** to see whether each one works.
 3. Press **Save**. The channel appears on the home screen after a reload.
 
 The **Read website lists** task (**Dashboard → Scheduled Tasks**) reads every category every six hours, so videos can be found before anyone has opened their category.
+
+## IPTV playlists
+
+- Only add playlists you have the right to use and to show to the people on your server.
+- To choose the groups, write them in the website's categories, one per line. A line like `My sports | US Sports` gives a group a name of your own, and `Sports | *Sports` takes everything in the broad Sports group.
+- Each group shows its first 500 channels. Searching finds the others too.
+- Channels that say they're copy protected are left out, and so are ones that aren't on `http://` or `https://`.
+- There's no TV guide. For a guide and recordings, add the playlist to Jellyfin's own Live TV instead.
+- A playlist's address, and the channels' addresses in it, may hold your sign-in with the provider. The plugin leaves them out of its own messages, but administrators can see the playlist's address in the settings, and Jellyfin's playback logs can hold a channel's address.
 
 ## Twitch page
 
@@ -53,7 +63,7 @@ An optional page where people browse and search live Twitch channels and watch t
 - Streams pass through your server, which repackages them for each device and converts them when a device needs it. That uses your internet connection, and sometimes the processor.
 - The latest 300 videos found by searches are kept for up to seven days in a **Found by search** folder that everyone with access to the channel can open. It doesn't say who searched.
 - When a website can't be reached, the videos that were already listed stay.
-- Links to devices on your local network are refused, unless they're on the same host as the feed you entered.
+- Links to devices on your local network are refused, unless they're on the same host as the feed or playlist you entered.
 
 ## Build
 

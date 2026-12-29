@@ -40,7 +40,7 @@
                 <div class="ws-site ws-new">
                     <label>Choose a website<span class="ws-row"><select id="WsType" class="ws-text"></select><button is="emby-button" type="button" class="raised emby-button" id="WsAdd"><span>Add</span></button></span></label>
                     <label>Or type its address<span class="ws-row"><input id="WsAddress" class="ws-text" type="text" inputmode="url" spellcheck="false" placeholder="example.org" /><button is="emby-button" type="button" class="raised emby-button" id="WsFind"><span>Find and add</span></button></span>
-                        <span class="ws-help">Works for the websites in the list, any website that runs PeerTube, and any website that has its own video feed. Streams aren't pulled out of other pages.</span></label>
+                        <span class="ws-help">Works for the websites in the list, any website that runs PeerTube, any website that has its own video feed, and IPTV playlists. Streams aren't pulled out of other pages.</span></label>
                     <div class="ws-msg" id="WsFound" role="status"></div>
                 </div>
 
@@ -138,8 +138,11 @@
                 if (site.Type === 'feed') {
                     box.appendChild(field(site, 'Url', 'Feed address', 'The website\'s own RSS or Atom feed with videos in it, such as a video podcast.', 'https://'));
                 } else {
+                    if (site.Type === 'iptv') { box.appendChild(field(site, 'Url', 'Playlist address', 'The address of an M3U playlist you have the right to use.', 'https://')); }
                     if (site.Type === 'peertube') { box.appendChild(field(site, 'Url', 'Website address', '', 'https://')); }
-                    var help = site.Type === 'peertube'
+                    var help = site.Type === 'iptv'
+                        ? 'Empty shows all the playlist\'s groups. More than 20 are combined into broad ones like Sports and News. To choose, write one group per line, or a name of your own, then | and the group.'
+                        : site.Type === 'peertube'
                         ? 'One per line: a name, then | and a channel\'s name, which is the part after /c/ in its address, or new, popular or live. Empty uses the ones shown.'
                         : site.Type === 'noaa'
                         ? 'One per line: a name, then | and one of the tags that Ocean Today uses, or all. Empty uses the ones shown.'
@@ -239,8 +242,8 @@
 
             $('WsForm').addEventListener('submit', function (e) {
                 e.preventDefault();
-                if (sites.some(function (s) { return (s.Type === 'feed' || s.Type === 'peertube') && !/^https?:\/\/[^/]/i.test((s.Url || '').trim()); })) {
-                    say('Each feed and PeerTube website needs an address that starts with http:// or https://.', 'err');
+                if (sites.some(function (s) { return ['feed', 'peertube', 'iptv'].indexOf(s.Type) >= 0 && !/^https?:\/\/[^/]/i.test((s.Url || '').trim()); })) {
+                    say('Each feed, playlist and PeerTube website needs an address that starts with http:// or https://.', 'err');
                     return;
                 }
                 say('Saving…');
@@ -266,7 +269,7 @@
                     types = r[0];
 
                     // The kinds that need an address come after the websites that are ready to add.
-                    known = r[2].concat([{ Type: 'peertube' }, { Type: 'feed' }]);
+                    known = r[2].concat([{ Type: 'iptv' }, { Type: 'peertube' }, { Type: 'feed' }]);
                     $('WsType').textContent = '';
                     known.forEach(function (site, i) {
                         var o = make('option', '', site.Name || 'Other: ' + typeOf(site).Name);

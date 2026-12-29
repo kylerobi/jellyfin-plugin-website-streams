@@ -52,7 +52,17 @@ public class WebsiteStreamsController(SiteReaders readers, SiteFinder finder, St
             return BadRequest();
         }
 
-        var categories = reader.Categories(site);
+        IReadOnlyList<SiteCategory> categories;
+        try
+        {
+            categories = await reader.GetCategoriesAsync(site, null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SiteException ex)
+        {
+            Add(false, ex.Message);
+            return Ok(lines);
+        }
+
         if (categories.Count == 0)
         {
             Add(false, "No usable categories. Write one per line, as Name | id.");
@@ -71,6 +81,11 @@ public class WebsiteStreamsController(SiteReaders readers, SiteFinder finder, St
             {
                 Add(false, $"{category.Name}: {ex.Message}");
             }
+        }
+
+        if (categories.Count > 20)
+        {
+            Add(true, $"And {categories.Count - 20} more categories.");
         }
 
         if (first is not null)

@@ -70,6 +70,8 @@ public sealed class StreamOpener(SiteReaders readers, Fetcher fetcher, IServiceP
             SupportsDirectStream = true,
             SupportsTranscoding = true,
             SupportsProbing = true,
+            // A live stream never ends, so look at its first seconds only.
+            AnalyzeDurationMs = link.Live ? 3000 : null,
             VideoType = VideoType.VideoFile
         };
         if (!_formats.TryGetValue(key, out var format))
