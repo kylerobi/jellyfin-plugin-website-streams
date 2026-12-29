@@ -37,6 +37,10 @@ public sealed partial class IptvReader(Fetcher fetcher) : ISiteReader
     /// <remarks>A playlist can hold tens of thousands of channels, too many to store when nobody has asked for them.</remarks>
     public bool ReadAhead => false;
 
+    /// <inheritdoc/>
+    /// <remarks>The channels' addresses often hold the sign-in with the provider.</remarks>
+    public bool Relayed => true;
+
     public async Task<IReadOnlyList<SiteCategory>> GetCategoriesAsync(SiteConfig site, string? parentId, CancellationToken cancellationToken)
     {
         if (parentId is null && Categories(site) is { Count: > 0 } chosen)
@@ -184,7 +188,7 @@ public sealed partial class IptvReader(Fetcher fetcher) : ISiteReader
     private async Task<Playlist> ReadAsync(SiteConfig site, CancellationToken cancellationToken)
     {
         var address = SiteConfig.ParseWeb(site.Url) ?? throw new SiteException("The playlist needs an address that starts with http:// or https://.");
-        var text = await fetcher.GetTextAsync(address, Keep, address.Host, cancellationToken, maxBytes: MaxBytes).ConfigureAwait(false);
+        var text = await fetcher.GetTextAsync(address, Keep, address.Host, cancellationToken, maxBytes: MaxBytes, proxy: site.Proxy()).ConfigureAwait(false);
         if (!IsList(text))
         {
             throw new SiteException(IsStream(text) ? "This is the address of one stream, not of a list of channels." : $"{address.Host} didn't send a playlist.");

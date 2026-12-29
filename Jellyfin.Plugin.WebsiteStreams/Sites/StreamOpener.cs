@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Jellyfin.Plugin.WebsiteStreams.Sites;
 
 /// <summary>Gets a fresh link for an item, checks it, and describes it so that Jellyfin can play it.</summary>
-public sealed class StreamOpener(SiteReaders readers, Fetcher fetcher, IServiceProvider services)
+public sealed class StreamOpener(SiteReaders readers, Fetcher fetcher, StreamRelay relay, IServiceProvider services)
 {
     private static readonly TimeSpan KeepLink = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan KeepFormat = TimeSpan.FromHours(6);
@@ -21,14 +21,15 @@ public sealed class StreamOpener(SiteReaders readers, Fetcher fetcher, IServiceP
 
     public async Task<MediaSourceInfo> OpenAsync(SiteConfig site, string itemId, CancellationToken cancellationToken)
     {
+        var proxy = site.Proxy();
         var maxHeight = Plugin.Settings.MaxHeight;
-        var key = $"{site.Id} {site.Type} {site.Url} {maxHeight} {itemId}";
+        var key = $"{site.Id} {site.Type} {site.Url} {maxHeight} {itemId}\n{proxy}";
         var now = DateTime.UtcNow;
         Forget(_links, e => e.Until < now);
         Forget(_formats, e => e.Until < now);
 
         // Jellyfin asks several times for one playback, so everyone within a few minutes shares the answer.
-        var fresh = (now + KeepLink, new Lazy<Task<string>>(() => FindAsync(site, itemId, maxHeight, key)));
+        var fresh = (now + KeepLink, new Lazy<Task<string>>(() => FindAsync(site, itemId, maxHeight, proxy, key)));
         var entry = _links.AddOrUpdate(key, fresh, (_, old) => old.Until < now || (old.Source.IsValueCreated && old.Source.Value.IsFaulted) ? fresh : old);
 
         // Jellyfin changes the object it gets, so each caller gets a copy.
@@ -45,20 +46,20 @@ public sealed class StreamOpener(SiteReaders readers, Fetcher fetcher, IServiceP
 
     private static T Copy<T>(string json) => JsonSerializer.Deserialize<T>(json)!;
 
-    private async Task<string> FindAsync(SiteConfig site, string itemId, int maxHeight, string key)
+    private async Task<string> FindAsync(SiteConfig site, string itemId, int maxHeight, ProxyAddress? proxy, string key)
     {
         var reader = readers.For(site) ?? throw new SiteException("This kind of website isn't supported.");
         var ownHost = SiteConfig.ParseWeb(site.Url)?.Host;
         var link = await reader.GetStreamAsync(site, itemId, maxHeight, CancellationToken.None).ConfigureAwait(false);
-        await Fetcher.CheckAddressAsync(link.Url, ownHost ?? TestHost(), CancellationToken.None).ConfigureAwait(false);
+        await Fetcher.CheckAddressAsync(link.Url, ownHost ?? TestHost(), CancellationToken.None, proxy).ConfigureAwait(false);
         if (HlsPlaylist.IsOne(link.Url))
         {
-            link = await HlsPlaylist.OpenAsync(fetcher, link.Url, ownHost, maxHeight, CancellationToken.None).ConfigureAwait(false);
+            link = await HlsPlaylist.OpenAsync(fetcher, link.Url, ownHost, maxHeight, proxy, CancellationToken.None).ConfigureAwait(false);
         }
 
         var source = new MediaSourceInfo
         {
-            Path = link.Url.AbsoluteUri,
+            Path = (reader.Relayed || proxy is not null ? relay.Cover(link.Url, ownHost, proxy) : link.Url).AbsoluteUri,
             Protocol = MediaProtocol.Http,
             Type = MediaSourceType.Default,
             IsRemote = true,

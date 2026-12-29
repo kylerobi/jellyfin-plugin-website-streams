@@ -10,10 +10,12 @@ public sealed class Fetcher : IDisposable
 {
     private const int MaxBytes = 8 * 1024 * 1024;
     private const int MaxKept = 300;
+    private const string WrongSignIn = "The proxy wants a sign-in, or refused this one. Write it as http://name:password@address:port.";
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
     private static readonly HttpRequestOptionsKey<string?> OwnHost = new("OwnHost");
 
     private readonly HttpClient _http;
+    private readonly ConcurrentDictionary<ProxyAddress, HttpClient> _proxied = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _perHost = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (DateTime Asked, Task<string> Text)> _kept = [];
 
@@ -40,9 +42,10 @@ public sealed class Fetcher : IDisposable
     /// <param name="cancellationToken">Stops waiting. The download itself goes on for the others.</param>
     /// <param name="headers">Extra request headers. They don't count as part of the address.</param>
     /// <param name="maxBytes">The largest answer to accept.</param>
-    public async Task<string> GetTextAsync(Uri address, TimeSpan keep, string? ownHost, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? headers = null, int maxBytes = MaxBytes)
+    /// <param name="proxy">The proxy to go through. It's never left out when it doesn't work.</param>
+    public async Task<string> GetTextAsync(Uri address, TimeSpan keep, string? ownHost, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? headers = null, int maxBytes = MaxBytes, ProxyAddress? proxy = null)
     {
-        var key = ownHost + " " + address.AbsoluteUri;
+        var key = ownHost + " " + proxy + " " + address.AbsoluteUri;
         Task<string> task;
         lock (_kept)
         {
@@ -57,7 +60,7 @@ public sealed class Fetcher : IDisposable
                     }
                 }
 
-                entry = (now, Task.Run(() => DownloadAsync(address, ownHost, headers, null, maxBytes), CancellationToken.None));
+                entry = (now, Task.Run(() => DownloadAsync(address, ownHost, headers, null, maxBytes, proxy), CancellationToken.None));
                 _kept[key] = entry;
             }
 
@@ -69,14 +72,20 @@ public sealed class Fetcher : IDisposable
 
     /// <summary>Sends a form and gets the answer, which is never kept.</summary>
     public Task<string> PostAsync(Uri address, IReadOnlyDictionary<string, string> form, string? ownHost, CancellationToken cancellationToken)
-        => DownloadAsync(address, ownHost, null, form, MaxBytes).WaitAsync(cancellationToken);
+        => DownloadAsync(address, ownHost, null, form, MaxBytes, null).WaitAsync(cancellationToken);
 
     /// <summary>Refuses addresses on the local network, so a website can't point Jellyfin at devices in the home.</summary>
-    public static async Task CheckAddressAsync(Uri address, string? ownHost, CancellationToken cancellationToken)
+    public static async Task CheckAddressAsync(Uri address, string? ownHost, CancellationToken cancellationToken, ProxyAddress? proxy = null)
     {
         if (address.Scheme is not ("http" or "https"))
         {
             throw new SiteException($"The address starts with {address.Scheme}:, which can't be played.");
+        }
+
+        if (proxy is not null)
+        {
+            CheckProxiedAddress(address, ownHost);
+            return;
         }
 
         try
@@ -89,7 +98,110 @@ public sealed class Fetcher : IDisposable
         }
     }
 
-    public void Dispose() => _http.Dispose();
+    /// <summary>Opens a stream. The caller reads it and disposes of the answer.</summary>
+    public Task<HttpResponseMessage> OpenAsync(Uri address, string? ownHost, ProxyAddress? proxy, string? range, CancellationToken cancellationToken)
+        => SendAsync(
+            url =>
+            {
+                var request = new HttpRequestMessage(HttpMethod.Get, url);
+                if (!string.IsNullOrEmpty(range))
+                {
+                    request.Headers.TryAddWithoutValidation("Range", range);
+                }
+
+                return request;
+            },
+            address,
+            ownHost,
+            proxy,
+            cancellationToken);
+
+    /// <summary>Refuses local addresses written as numbers. Names are looked up by the proxy, on its own network.</summary>
+    public static void CheckProxiedAddress(Uri address, string? ownHost)
+    {
+        if (!string.Equals(address.Host, ownHost, StringComparison.OrdinalIgnoreCase)
+            && (address.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (IPAddress.TryParse(address.DnsSafeHost, out var ip) && IsLocal(ip))))
+        {
+            throw new SiteException($"{address.Host} is on the local network, so it isn't opened.");
+        }
+    }
+
+    public void Dispose()
+    {
+        _http.Dispose();
+        foreach (var client in _proxied.Values)
+        {
+            client.Dispose();
+        }
+    }
+
+    private static HttpClient Through(ProxyAddress proxy)
+    {
+        var client = new HttpClient(new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            UseProxy = true,
+            Proxy = proxy.ToProxy(),
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+        })
+        {
+            Timeout = System.Threading.Timeout.InfiniteTimeSpan
+        };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("JellyfinWebsiteStreams/1.0");
+        return client;
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(Func<Uri, HttpRequestMessage> make, Uri address, string? ownHost, ProxyAddress? proxy, CancellationToken cancellationToken)
+    {
+        if (proxy is null)
+        {
+            var request = make(address);
+            request.Options.Set(OwnHost, ownHost);
+            return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        }
+
+        // Followed here, so that every address on the way is checked.
+        for (var hop = 0; hop < 6; hop++)
+        {
+            CheckProxiedAddress(address, ownHost);
+            HttpResponseMessage answer;
+            try
+            {
+                answer = await _proxied.GetOrAdd(proxy, Through).SendAsync(make(address), HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex) when (ex.HttpRequestError is HttpRequestError.ProxyTunnelError or HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError)
+            {
+                throw new SiteException(
+                    ex.StatusCode == HttpStatusCode.ProxyAuthenticationRequired || ex.Message.Contains("407", StringComparison.Ordinal) ? WrongSignIn
+                    : ex.HttpRequestError == HttpRequestError.ProxyTunnelError ? $"The proxy couldn't connect to {address.Host}. If other addresses work, check its kind (http:// or socks5://) and its sign-in."
+                    : $"The proxy at {proxy.Address.Host}:{proxy.Address.Port} can't be reached.",
+                    ex);
+            }
+
+            if (answer.StatusCode == HttpStatusCode.ProxyAuthenticationRequired)
+            {
+                answer.Dispose();
+                throw new SiteException(WrongSignIn);
+            }
+
+            if ((int)answer.StatusCode is not (301 or 302 or 303 or 307 or 308) || answer.Headers.Location is not { } next)
+            {
+                return answer;
+            }
+
+            answer.Dispose();
+            address = new Uri(address, next);
+            if (address.Scheme is not ("http" or "https"))
+            {
+                throw new SiteException($"The address leads to one that starts with {address.Scheme}:, which can't be opened.");
+            }
+        }
+
+        throw new SiteException($"{address.Host} keeps sending the request on to another address.");
+    }
 
     private static async Task<IPAddress[]> ResolveAsync(string host, string? ownHost, CancellationToken cancellationToken)
     {
@@ -167,22 +279,14 @@ public sealed class Fetcher : IDisposable
             && proxy.Port == target.Port
             && string.Equals(proxy.IdnHost, target.Host, StringComparison.OrdinalIgnoreCase);
 
-    private async Task<string> DownloadAsync(Uri address, string? ownHost, IReadOnlyDictionary<string, string>? headers, IReadOnlyDictionary<string, string>? form, int maxBytes)
+    private async Task<string> DownloadAsync(Uri address, string? ownHost, IReadOnlyDictionary<string, string>? headers, IReadOnlyDictionary<string, string>? form, int maxBytes, ProxyAddress? proxy)
     {
         var gate = _perHost.GetOrAdd(address.Host, _ => new SemaphoreSlim(2));
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
             using var limit = new CancellationTokenSource(maxBytes > MaxBytes ? Timeout * 3 : Timeout);
-            using var request = new HttpRequestMessage(form is null ? HttpMethod.Get : HttpMethod.Post, address);
-            request.Content = form is null ? null : new FormUrlEncodedContent(form);
-            foreach (var (name, value) in headers ?? new Dictionary<string, string>())
-            {
-                request.Headers.TryAddWithoutValidation(name, value);
-            }
-
-            request.Options.Set(OwnHost, ownHost);
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
+            using var response = await SendAsync(Request, address, ownHost, proxy, limit.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 throw new SiteException($"{address.Host} answered {(int)response.StatusCode} {response.ReasonPhrase}.", status: (int)response.StatusCode);
@@ -221,6 +325,20 @@ public sealed class Fetcher : IDisposable
         finally
         {
             gate.Release();
+        }
+
+        HttpRequestMessage Request(Uri url)
+        {
+            var request = new HttpRequestMessage(form is null ? HttpMethod.Get : HttpMethod.Post, url)
+            {
+                Content = form is null ? null : new FormUrlEncodedContent(form)
+            };
+            foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+            {
+                request.Headers.TryAddWithoutValidation(name, value);
+            }
+
+            return request;
         }
     }
 }

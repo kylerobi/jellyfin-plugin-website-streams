@@ -26,6 +26,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets how many seconds Jellyfin's search waits for the websites.</summary>
     public int SearchSeconds { get; set; } = 4;
 
+    /// <summary>Gets or sets the proxy for playlists that use one but don't name their own.</summary>
+    public string ProxyAddress { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the client ID of the administrator's app on Twitch's developer site. Without one there is no Twitch page.</summary>
     public string TwitchClientId { get; set; } = string.Empty;
 
@@ -62,6 +65,7 @@ public class PluginConfiguration : BasePluginConfiguration
         ItemsPerCategory = Math.Clamp(ItemsPerCategory, 10, 200);
         SearchSeconds = Math.Clamp(SearchSeconds, 1, 15);
         MaxHeight = Math.Clamp(MaxHeight, 0, 4320);
+        ProxyAddress = (ProxyAddress ?? string.Empty).Trim();
         TwitchClientId = (TwitchClientId ?? string.Empty).Trim();
         TwitchClientSecret = (TwitchClientSecret ?? string.Empty).Trim();
         TwitchChannels = string.Join('\n', Players.TwitchClient.ParseChannels(TwitchChannels));
@@ -101,6 +105,17 @@ public class SiteConfig
     /// <summary>Gets or sets the categories, one per line: <c>Name | what to show</c>. Empty uses the reader's own.</summary>
     public string Categories { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets a value indicating whether the playlist and its streams go through <see cref="ProxyAddress"/>. Only for IPTV playlists.</summary>
+    public bool UseProxy { get; set; }
+
+    /// <summary>Gets or sets the proxy, such as <c>http://10.0.0.5:8888</c>. It may hold a sign-in. Empty uses the plugin's.</summary>
+    public string ProxyAddress { get; set; } = string.Empty;
+
+    /// <summary>Gets the proxy to use, or null to connect directly.</summary>
+    /// <exception cref="Sites.SiteException">There should be one, but its address isn't right. Connecting without it would be a surprise.</exception>
+    internal Sites.ProxyAddress? Proxy()
+        => !UseProxy ? null : Sites.ProxyAddress.Parse(ProxyAddress.Length > 0 ? ProxyAddress : Plugin.Settings.ProxyAddress) ?? throw new Sites.SiteException("The proxy's address isn't right. Write it like http://10.0.0.5:8888.");
+
     /// <summary>Gets an http or https address, or null for anything else.</summary>
     internal static Uri? ParseWeb(string? text)
         => Uri.TryCreate(text?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.Host.Length > 0 ? uri : null;
@@ -126,5 +141,7 @@ public class SiteConfig
         Name = (Name ?? string.Empty).Trim();
         Url = (Url ?? string.Empty).Trim();
         Categories = (Categories ?? string.Empty).Trim();
+        ProxyAddress = (ProxyAddress ?? string.Empty).Trim();
+        UseProxy = UseProxy && Type == "iptv";
     }
 }

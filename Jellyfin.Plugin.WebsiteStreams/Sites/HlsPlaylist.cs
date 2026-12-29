@@ -13,9 +13,9 @@ internal static partial class HlsPlaylist
     /// </summary>
     /// <returns>The playlist to play and whether it's live.</returns>
     /// <exception cref="SiteException">The stream is copy protected or isn't a playlist.</exception>
-    public static async Task<StreamLink> OpenAsync(Fetcher fetcher, Uri url, string? ownHost, int maxHeight, CancellationToken cancellationToken)
+    public static async Task<StreamLink> OpenAsync(Fetcher fetcher, Uri url, string? ownHost, int maxHeight, ProxyAddress? proxy, CancellationToken cancellationToken)
     {
-        var text = await GetAsync(fetcher, url, ownHost, cancellationToken).ConfigureAwait(false);
+        var text = await GetAsync(fetcher, url, ownHost, proxy, cancellationToken).ConfigureAwait(false);
         var play = url;
         if (text.Contains("#EXT-X-STREAM-INF", StringComparison.Ordinal))
         {
@@ -30,11 +30,11 @@ internal static partial class HlsPlaylist
                 .ThenByDescending(v => v.Height)
                 .ThenByDescending(v => v.Bandwidth)
                 .First();
-            await Fetcher.CheckAddressAsync(best.Url, ownHost, cancellationToken).ConfigureAwait(false);
-            text = await GetAsync(fetcher, best.Url, ownHost, cancellationToken).ConfigureAwait(false);
+            await Fetcher.CheckAddressAsync(best.Url, ownHost, cancellationToken, proxy).ConfigureAwait(false);
+            text = await GetAsync(fetcher, best.Url, ownHost, proxy, cancellationToken).ConfigureAwait(false);
 
             // When the sound is in a playlist of its own, only the main one leads to both.
-            play = SeparateSound().IsMatch(await GetAsync(fetcher, url, ownHost, cancellationToken).ConfigureAwait(false)) ? url : best.Url;
+            play = SeparateSound().IsMatch(await GetAsync(fetcher, url, ownHost, proxy, cancellationToken).ConfigureAwait(false)) ? url : best.Url;
         }
 
         var ended = text.Contains("#EXT-X-ENDLIST", StringComparison.Ordinal) || text.Contains("#EXT-X-PLAYLIST-TYPE:VOD", StringComparison.Ordinal);
@@ -73,9 +73,9 @@ internal static partial class HlsPlaylist
         return list;
     }
 
-    private static async Task<string> GetAsync(Fetcher fetcher, Uri url, string? ownHost, CancellationToken cancellationToken)
+    private static async Task<string> GetAsync(Fetcher fetcher, Uri url, string? ownHost, ProxyAddress? proxy, CancellationToken cancellationToken)
     {
-        var text = await fetcher.GetTextAsync(url, TimeSpan.FromSeconds(5), ownHost, cancellationToken).ConfigureAwait(false);
+        var text = await fetcher.GetTextAsync(url, TimeSpan.FromSeconds(5), ownHost, cancellationToken, proxy: proxy).ConfigureAwait(false);
         if (!text.TrimStart().StartsWith("#EXTM3U", StringComparison.Ordinal))
         {
             throw new SiteException("The stream's address doesn't lead to a playlist.");

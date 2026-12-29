@@ -44,7 +44,17 @@ The **Read website lists** task (**Dashboard → Scheduled Tasks**) reads every 
 - Each group shows its first 500 channels. Searching finds the others too.
 - Channels that say they're copy protected are left out, and so are ones that aren't on `http://` or `https://`.
 - There's no TV guide. For a guide and recordings, add the playlist to Jellyfin's own Live TV instead.
-- A playlist's address, and the channels' addresses in it, may hold your sign-in with the provider. The plugin leaves them out of its own messages, but administrators can see the playlist's address in the settings, and Jellyfin's playback logs can hold a channel's address.
+- A playlist's address may hold your sign-in with the provider. Only administrators can see it, in the settings. The channels' own addresses stay inside the plugin: viewers and Jellyfin's playback logs get an address on your server instead.
+
+### Use a proxy
+
+Tick **Use a proxy** on a playlist to read it and play its streams through an HTTP or SOCKS proxy, for example one from a VPN container.
+
+- Enter the address with its port, like `http://10.0.0.5:8888` or `socks5://10.0.0.5:1080`. For a proxy with a sign-in, write `http://name:password@10.0.0.5:8888`, with special characters percent-encoded (`@` is `%40`).
+- To use one proxy for several playlists, enter it once under **Options** and leave the playlists' own boxes empty.
+- **Test proxy** asks for the playlist through the proxy, and says whether the proxy or the provider is the problem.
+- When the proxy doesn't work, the playlist's streams don't play. They never fall back to a direct connection.
+- Channel logos are still fetched directly, by Jellyfin.
 
 ## Twitch page
 

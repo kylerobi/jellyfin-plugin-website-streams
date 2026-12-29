@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Jellyfin.Plugin.WebsiteStreams.Configuration;
 using Jellyfin.Plugin.WebsiteStreams.Sites;
 using Microsoft.AspNetCore.Authorization;
@@ -11,7 +12,7 @@ namespace Jellyfin.Plugin.WebsiteStreams.Api;
 [Route("WebsiteStreams")]
 [ApiExplorerSettings(IgnoreApi = true)]
 [Produces("application/json")]
-public class WebsiteStreamsController(SiteReaders readers, SiteFinder finder, StreamOpener opener) : ControllerBase
+public class WebsiteStreamsController(SiteReaders readers, SiteFinder finder, StreamOpener opener, Fetcher fetcher) : ControllerBase
 {
     /// <summary>The kinds of website that can be added, with their usual categories.</summary>
     [HttpGet("Types")]
@@ -39,6 +40,47 @@ public class WebsiteStreamsController(SiteReaders readers, SiteFinder finder, St
         {
             return Ok(new { Error = ex.Message });
         }
+    }
+
+    /// <summary>Tries a playlist's proxy before it's saved, by asking for the playlist through it.</summary>
+    [HttpPost("TestProxy")]
+    public async Task<IActionResult> TestProxy([FromBody] SiteConfig site, CancellationToken cancellationToken)
+    {
+        if (ProxyAddress.Parse(site.ProxyAddress) is not { } proxy)
+        {
+            return Answer(false, "Enter the proxy's address, like http://10.0.0.5:8888.");
+        }
+
+        if (SiteConfig.ParseWeb(site.Url) is not { } address)
+        {
+            return Answer(false, "Enter the playlist's address first. The test asks for it through the proxy.");
+        }
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(20));
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            using var answer = await fetcher.OpenAsync(address, address.Host, proxy, null, limit.Token).ConfigureAwait(false);
+            var time = (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            return answer.IsSuccessStatusCode
+                ? Answer(true, $"The proxy works. {address.Host} answered through it in {time} ms.")
+                : Answer(false, $"The proxy was reached, but the answer for {address.Host} was {(int)answer.StatusCode} {answer.ReasonPhrase}. That can come from the proxy or from the provider.");
+        }
+        catch (SiteException ex)
+        {
+            return Answer(false, ex.Message);
+        }
+        catch (HttpRequestException)
+        {
+            return Answer(false, $"The proxy didn't give a usable answer. Check the kind of proxy: http:// or socks5://.");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Answer(false, "No answer through the proxy within 20 seconds.");
+        }
+
+        IActionResult Answer(bool ok, string text) => Ok(new { Ok = ok, Text = text });
     }
 
     /// <summary>Tries a website before it's saved: reads each category and opens the first video.</summary>

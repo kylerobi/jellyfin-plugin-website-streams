@@ -28,6 +28,9 @@ public interface ISiteReader
     /// <summary>Gets a value indicating whether to read all categories now and then. Not needed when a search finds everything anyway.</summary>
     bool ReadAhead => true;
 
+    /// <summary>Gets a value indicating whether streams are passed along by <see cref="StreamRelay"/>, so nobody sees their addresses.</summary>
+    bool Relayed => false;
+
     /// <summary>Gets what a category holds, most interesting first.</summary>
     Task<IReadOnlyList<SiteItem>> GetItemsAsync(SiteConfig site, string categoryId, int limit, CancellationToken cancellationToken);
 

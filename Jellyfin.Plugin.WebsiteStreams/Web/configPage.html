@@ -15,6 +15,8 @@
                 #WebsiteStreamsConfigPage .ws-head b { font-size: 1.05em; }
                 #WebsiteStreamsConfigPage .ws-site label, #WebsiteStreamsConfigPage .ws-options label { display: block; margin: 0 0 1em; font-size: .92em; }
                 #WebsiteStreamsConfigPage .ws-site .ws-on { display: flex; align-items: center; gap: .5em; margin: 0; }
+                #WebsiteStreamsConfigPage .ws-proxy { margin: 0 0 1em; }
+                #WebsiteStreamsConfigPage .ws-nested { margin: .7em 0 0 .6em; padding: 0 0 0 1em; border-left: 2px solid rgba(128,128,128,.35); }
                 #WebsiteStreamsConfigPage .ws-text { display: block; width: 100%; box-sizing: border-box; margin-top: .3em; padding: .55em .6em; background: #292929; color: inherit; border: 1px solid rgba(255,255,255,.16); border-radius: 4px; font: inherit; }
                 #WebsiteStreamsConfigPage textarea.ws-text { font-family: monospace; font-size: 1em; }
                 #WebsiteStreamsConfigPage .ws-help { display: block; margin-top: .35em; opacity: .7; }
@@ -56,6 +58,8 @@
                         <option value="720">Up to 720p</option>
                         <option value="480">Up to 480p</option>
                     </select></label>
+                    <label>Proxy for IPTV playlists<input class="ws-text" type="text" inputmode="url" id="ProxyAddress" autocomplete="off" spellcheck="false" placeholder="http://10.0.0.5:8888" />
+                        <span class="ws-help">Optional. Playlists with "Use a proxy" ticked and no address of their own use this one. http:// or socks5://, with a port.</span></label>
                 </div>
 
                 <h3>Twitch page</h3>
@@ -84,7 +88,7 @@
             var pluginId = 'b7d1f0c4-5a0e-4c39-9d5e-2f6c81a3e7d4';
             var page = document.querySelector('#WebsiteStreamsConfigPage');
             var numbers = ['ItemsPerCategory', 'RefreshMinutes', 'SearchSeconds', 'MaxHeight'];
-            var texts = ['TwitchClientId', 'TwitchClientSecret', 'TwitchChannels', 'TwitchLanguage'];
+            var texts = ['ProxyAddress', 'TwitchClientId', 'TwitchClientSecret', 'TwitchChannels', 'TwitchLanguage'];
             var types = [];
             var known = [];
             var sites = [];
@@ -152,13 +156,15 @@
                     box.appendChild(field(site, 'Categories', 'Categories', help, type.Categories, 6));
                 }
 
+                if (site.Type === 'iptv') { box.appendChild(proxy(site)); }
+
                 var result = make('ul', 'ws-result');
                 var row = make('div', 'ws-row');
                 var test = button('Test', function () {
                     test.disabled = true;
                     result.textContent = '';
                     result.appendChild(make('li', '', 'Testing…'));
-                    ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('WebsiteStreams/Test'), data: JSON.stringify(site), contentType: 'application/json', dataType: 'json' }).then(function (lines) {
+                    ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('WebsiteStreams/Test'), data: JSON.stringify(filled(site)), contentType: 'application/json', dataType: 'json' }).then(function (lines) {
                         result.textContent = '';
                         lines.forEach(function (l) { result.appendChild(make('li', l.Ok ? 'ws-ok' : 'ws-err', l.Text)); });
                     }, function () {
@@ -170,6 +176,42 @@
                 row.appendChild(button('Remove', function () { sites.splice(sites.indexOf(site), 1); draw(); }));
                 box.appendChild(row);
                 box.appendChild(result);
+                return box;
+            }
+
+            // For a test before saving: the address under Options may have changed too.
+            function filled(site) { return Object.assign({}, site, { ProxyAddress: (site.ProxyAddress || '').trim() || $('ProxyAddress').value.trim() }); }
+
+            // A checkbox with the proxy's address and a test under it, which show only while it's ticked.
+            function proxy(site) {
+                var box = make('div', 'ws-proxy');
+                var on = make('label', 'ws-on');
+                var check = make('input');
+                check.type = 'checkbox';
+                check.checked = !!site.UseProxy;
+                on.appendChild(check);
+                on.appendChild(make('span', '', 'Use a proxy'));
+                box.appendChild(on);
+
+                var inner = make('div', 'ws-nested');
+                inner.hidden = !check.checked;
+                inner.appendChild(field(site, 'ProxyAddress', 'Proxy address', 'Empty uses the one under Options. Otherwise http:// or socks5://, with a port, and http://name:password@address:port for a proxy with a sign-in. The playlist and its streams then only go through the proxy. Channel logos don\'t.', 'http://10.0.0.5:8888'));
+                var out = make('div', 'ws-msg');
+                out.setAttribute('role', 'status');
+                function tell(text, kind) { out.textContent = text; out.className = 'ws-msg' + (kind ? ' ws-' + kind : ''); }
+                var test = button('Test proxy', function () {
+                    test.disabled = true;
+                    tell('Testing…');
+                    ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('WebsiteStreams/TestProxy'), data: JSON.stringify(filled(site)), contentType: 'application/json', dataType: 'json' })
+                        .then(function (r) { tell(r.Text, r.Ok ? 'ok' : 'err'); }, function () { tell('The test couldn\'t run.', 'err'); })
+                        .then(function () { test.disabled = false; });
+                });
+                var row = make('div', 'ws-row');
+                row.appendChild(test);
+                inner.appendChild(row);
+                inner.appendChild(out);
+                box.appendChild(inner);
+                check.addEventListener('change', function () { site.UseProxy = check.checked; inner.hidden = !check.checked; });
                 return box;
             }
 
@@ -244,6 +286,10 @@
                 e.preventDefault();
                 if (sites.some(function (s) { return ['feed', 'peertube', 'iptv'].indexOf(s.Type) >= 0 && !/^https?:\/\/[^/]/i.test((s.Url || '').trim()); })) {
                     say('Each feed, playlist and PeerTube website needs an address that starts with http:// or https://.', 'err');
+                    return;
+                }
+                if (sites.some(function (s) { return s.UseProxy && !filled(s).ProxyAddress; })) {
+                    say('Enter a proxy\'s address for the playlist or under Options, or untick Use a proxy.', 'err');
                     return;
                 }
                 say('Saving…');

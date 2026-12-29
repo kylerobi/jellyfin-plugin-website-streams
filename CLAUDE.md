@@ -10,6 +10,8 @@ Jellyfin plugin (C#, `Jellyfin.Plugin.WebsiteStreams/`) that shows videos and li
 
 - `Sites/SiteFinder` adds a website from its address: known ones, PeerTube (`/api/v1/config`), or a feed named in the page's header (`<link rel="alternate">`). It never looks for streams in the page. The menu in the settings is `SiteFinder.Known`.
 - `Sites/IptvReader` reads M3U playlists. Groups come from the playlist, so categories are asynchronous (`GetCategoriesAsync`), and more than 20 are combined by `IptvGroups` (id `*Sports`, with the original groups inside). Item ids come from names, never from addresses: those often hold a sign-in, so keep them out of messages and logs too. It isn't read ahead (`ReadAhead`), or a large playlist would be stored whole. No built-in playlists.
+- `Sites/StreamRelay` and `Api/RelayController` pass IPTV streams (`ISiteReader.Relayed`) to Jellyfin's player from an address on this server. It keeps sign-ins out of logs and answers to viewers, and makes a proxy per playlist possible, as ffmpeg can't be given one. Only the server itself may ask, with a random name. Playlists are rewritten; the same address must always get the same name.
+- With a proxy (`ProxyAddress`), nothing may connect directly or look up the provider's name itself. A wrong address is an error.
 - Checked and left out: ESA (no feed or API; its list is only a web page) and the US House (live video is on YouTube, and its terms only allow news and public affairs use).
 
 ## How it hooks into Jellyfin
