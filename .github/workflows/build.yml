@@ -6,9 +6,9 @@ on:
   push:
     branches: [main, beta]
     tags: ["v*"]
-    paths: ["Jellyfin.Plugin.WebsiteStreams/**", ".github/workflows/build.yml"]
+    paths: ["Jellyfin.Plugin.WebsiteStreams/**", "scripts/**", ".github/workflows/build.yml"]
   pull_request:
-    paths: ["Jellyfin.Plugin.WebsiteStreams/**", ".github/workflows/build.yml"]
+    paths: ["Jellyfin.Plugin.WebsiteStreams/**", "scripts/**", ".github/workflows/build.yml"]
   # Actions -> Build -> Run workflow on main, with a version such as 1.2.3, publishes a production release:
   # it creates the vX.Y.Z tag and GitHub release and adds the version to manifest.json, the same as pushing a tag.
   # Leave the version blank for a plain test build.
