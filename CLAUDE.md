@@ -19,6 +19,13 @@ Jellyfin plugin (C#, `Jellyfin.Plugin.WebsiteStreams/`) that shows videos and li
 - `Fetcher` refuses local addresses, except the host of a feed the administrator entered and the server's own proxy.
 - Jellyfin lets a user without access to the channel list its folders by id (titles only, not playback). That's Jellyfin's own behaviour.
 
+## Twitch page
+
+- `Players/TwitchClient` (official Helix API, app token), `Api/TwitchController`, `Web/twitch.html`. Twitch only allows playback in its own embedded player: https, a `parent` for every host around it, at least 400x300 and nothing on top. Never fetch the stream itself.
+- The page is public but empty; it fills itself with the viewer's own Jellyfin sign-in from `localStorage`. The data follows the channel's access setting. The client secret never leaves the settings.
+- Problems are sent as a normal answer with `Error`, because reverse proxies may replace error pages. Jellyfin leaves nulls out of its JSON.
+- Everything Twitch sends is shown with `textContent`.
+
 ## Test builds before pull requests
 
 The maintainer tests every change on their own server **before** a PR is opened, through the beta catalog (no zip files):
@@ -33,7 +40,8 @@ The workflow only runs for `main`, `beta`, pull requests and tags, and only when
 ## Testing
 
 - Docker: `jellyfin/jellyfin:latest` (12.x) with the DLL in `/config/plugins/WebsiteStreams_<v>/`. Jellyfin answers `/System/Info/Public` before it's ready; wait for "Startup complete" in the log.
-- `WEBSITESTREAMS_TEST_ARCHIVE`, `WEBSITESTREAMS_TEST_NASA` (base addresses) and `WEBSITESTREAMS_TEST_HOST` (a local host that may be played from) point the plugin at a stand-in server.
+- `WEBSITESTREAMS_TEST_ARCHIVE`, `WEBSITESTREAMS_TEST_NASA` (base addresses) and `WEBSITESTREAMS_TEST_HOST` (a local host that may be played from) point the plugin at a stand-in server. `WEBSITESTREAMS_TEST_TWITCH` does the same for Twitch's sign-in and API.
+- For the Twitch page, use `http://localhost`, which counts as secure, and stub `player.twitch.tv` in Playwright.
 - Try browsing, search (new words, and the same words at once), playback with seeking, a live stream, a website that fails, and changing the settings and back.
 - Jellyfin 12's API needs `Authorization: MediaBrowser ... Token="..."` (X-Emby-Token returns 401).
 

@@ -54,6 +54,21 @@
                     </select></label>
                 </div>
 
+                <h3>Twitch page</h3>
+                <p class="ws-lead">A page of its own where people find live Twitch channels and watch them in Twitch's player. Twitch doesn't allow its streams in other players, so they can't be in the channel, and TV apps can't show them. Jellyfin has to be opened with an https:// address.</p>
+                <div class="ws-site">
+                    <label>Client ID<input class="ws-text" type="text" id="TwitchClientId" autocomplete="off" spellcheck="false" />
+                        <span class="ws-help">Free: register an application on <a is="emby-linkbutton" class="button-link" href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">Twitch's developer site</a>. For the OAuth redirect URL, enter http://localhost.</span></label>
+                    <label>Client secret<input class="ws-text" type="password" id="TwitchClientSecret" autocomplete="new-password" /></label>
+                    <label>Channels to show first<textarea class="ws-text" id="TwitchChannels" rows="4" spellcheck="false"></textarea>
+                        <span class="ws-help">One per line. They show at the top of the page while they're live.</span></label>
+                    <label>Language<input class="ws-text" type="text" id="TwitchLanguage" maxlength="2" placeholder="All" />
+                        <span class="ws-help">Two letters, such as en or es, to list only streams in that language. Search always covers all of them.</span></label>
+                    <div class="ws-row" id="WsTwitchRow"></div>
+                    <ul class="ws-result" id="WsTwitchResult"></ul>
+                    <p class="ws-help" id="WsTwitchLink"></p>
+                </div>
+
                 <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
                 <div class="ws-msg" id="WsMsg" role="status"></div>
             </form>
@@ -65,6 +80,7 @@
             var pluginId = 'b7d1f0c4-5a0e-4c39-9d5e-2f6c81a3e7d4';
             var page = document.querySelector('#WebsiteStreamsConfigPage');
             var numbers = ['ItemsPerCategory', 'RefreshMinutes', 'SearchSeconds', 'MaxHeight'];
+            var texts = ['TwitchClientId', 'TwitchClientSecret', 'TwitchChannels', 'TwitchLanguage'];
             var types = [];
             var sites = [];
 
@@ -151,12 +167,36 @@
                 if (!sites.length) { box.appendChild(make('p', 'ws-lead', 'No websites yet. Pick one below and press Add, then Save.')); }
             }
 
+            function drawLink(c) {
+                var box = $('WsTwitchLink');
+                box.textContent = '';
+                if (!c.TwitchClientId || !c.TwitchClientSecret) { return; }
+                var address = new URL(ApiClient.getUrl('WebsiteStreams/Twitch'), location.href).href;
+                box.appendChild(document.createTextNode('To give people a way in, add this address to Jellyfin\'s menu, for example with the Custom Menu Links plugin: '));
+                var a = make('a', 'button-link', address);
+                a.href = address;
+                a.target = '_blank';
+                box.appendChild(a);
+            }
+
             function fill(c) {
                 sites = c.Sites || [];
                 numbers.forEach(function (id) { $(id).value = c[id]; });
+                texts.forEach(function (id) { $(id).value = c[id] || ''; });
                 $('UseInSearch').checked = c.UseInSearch;
+                drawLink(c);
                 draw();
             }
+
+            $('WsTwitchRow').appendChild(button('Test', function () {
+                var out = $('WsTwitchResult');
+                function tell(ok, text) { out.textContent = ''; out.appendChild(make('li', ok === null ? '' : ok ? 'ws-ok' : 'ws-err', text)); }
+                var key = { Id: $('TwitchClientId').value.trim(), Secret: $('TwitchClientSecret').value.trim() };
+                if (!key.Id || !key.Secret) { tell(false, 'Enter the client ID and the client secret first.'); return; }
+                tell(null, 'Testing…');
+                ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('WebsiteStreams/Twitch/Test'), data: JSON.stringify(key), contentType: 'application/json', dataType: 'json' })
+                    .then(function (r) { tell(r.Ok, r.Text); }, function () { tell(false, 'The test couldn\'t run.'); });
+            }));
 
             $('WsAdd').addEventListener('click', function () {
                 sites.push({ Id: '', Enabled: true, Type: $('WsType').value, Name: '', Url: '', Categories: '' });
@@ -173,6 +213,7 @@
                 ApiClient.getPluginConfiguration(pluginId).then(function (c) {
                     c.Sites = sites;
                     numbers.forEach(function (id) { var n = parseInt($(id).value, 10); if (!isNaN(n)) { c[id] = n; } });
+                    texts.forEach(function (id) { c[id] = $(id).value; });
                     c.UseInSearch = $('UseInSearch').checked;
                     return ApiClient.updatePluginConfiguration(pluginId, c);
                 }).then(function () {

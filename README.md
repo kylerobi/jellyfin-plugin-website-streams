@@ -33,6 +33,18 @@ Requires Jellyfin 12 or newer.
 
 The **Read website lists** task (**Dashboard → Scheduled Tasks**) reads every category every six hours, so videos can be found before anyone has opened their category.
 
+## Twitch page
+
+An optional page where people browse and search live Twitch channels and watch them in Twitch's own player. Twitch doesn't allow its streams in other players, so this is a page of its own and not part of the channel.
+
+1. Register a free application on [Twitch's developer site](https://dev.twitch.tv/console/apps), with `http://localhost` as the OAuth redirect URL.
+2. Enter its client ID and secret under **Dashboard → Website Streams → Twitch page**, press **Test**, then **Save**.
+3. Add the address shown there, which ends in `/WebsiteStreams/Twitch`, to Jellyfin's menu, for example with [Custom Menu Links](https://github.com/kylerobi/jellyfin-plugin-custom-menu-links).
+
+- It works where Jellyfin is opened in a browser with an `https://` address, on a screen at least 400 pixels wide. On a phone, that means sideways. TV apps can't show it.
+- People need to be signed in to Jellyfin in that browser, and to have access to the Website Streams channel.
+- The player and the pictures come straight from Twitch, so Twitch sees each viewer's address and shows its ads. Searches go through your server.
+
 ## Good to know
 
 - Streams pass through your server, which repackages them for each device and converts them when a device needs it. That uses your internet connection, and sometimes the processor.

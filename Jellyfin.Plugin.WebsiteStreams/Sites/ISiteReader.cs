@@ -45,7 +45,11 @@ public sealed record SiteItem(
 public sealed record StreamLink(Uri Url, bool Live = false);
 
 /// <summary>A problem with a website, worded for the administrator.</summary>
-public sealed class SiteException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class SiteException(string message, Exception? inner = null, int status = 0) : Exception(message, inner)
+{
+    /// <summary>Gets the HTTP status the website answered with, or 0 when the problem was something else.</summary>
+    public int Status { get; } = status;
+}
 
 /// <summary>Finds the reader for a website.</summary>
 public sealed class SiteReaders(IEnumerable<ISiteReader> readers)

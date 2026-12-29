@@ -38,7 +38,8 @@ public sealed class Fetcher : IDisposable
     /// <param name="keep">How long the answer may be reused. Failures are never kept.</param>
     /// <param name="ownHost">The host the administrator entered, which may be on the local network; others may not.</param>
     /// <param name="cancellationToken">Stops waiting. The download itself goes on for the others.</param>
-    public async Task<string> GetTextAsync(Uri address, TimeSpan keep, string? ownHost, CancellationToken cancellationToken)
+    /// <param name="headers">Extra request headers. They don't count as part of the address.</param>
+    public async Task<string> GetTextAsync(Uri address, TimeSpan keep, string? ownHost, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? headers = null)
     {
         var key = ownHost + " " + address.AbsoluteUri;
         Task<string> task;
@@ -55,7 +56,7 @@ public sealed class Fetcher : IDisposable
                     }
                 }
 
-                entry = (now, Task.Run(() => DownloadAsync(address, ownHost), CancellationToken.None));
+                entry = (now, Task.Run(() => DownloadAsync(address, ownHost, headers, null), CancellationToken.None));
                 _kept[key] = entry;
             }
 
@@ -64,6 +65,10 @@ public sealed class Fetcher : IDisposable
 
         return await task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Sends a form and gets the answer, which is never kept.</summary>
+    public Task<string> PostAsync(Uri address, IReadOnlyDictionary<string, string> form, string? ownHost, CancellationToken cancellationToken)
+        => DownloadAsync(address, ownHost, null, form).WaitAsync(cancellationToken);
 
     /// <summary>Refuses addresses on the local network, so a website can't point Jellyfin at devices in the home.</summary>
     public static async Task CheckAddressAsync(Uri address, string? ownHost, CancellationToken cancellationToken)
@@ -154,19 +159,25 @@ public sealed class Fetcher : IDisposable
             && proxy.Port == target.Port
             && string.Equals(proxy.IdnHost, target.Host, StringComparison.OrdinalIgnoreCase);
 
-    private async Task<string> DownloadAsync(Uri address, string? ownHost)
+    private async Task<string> DownloadAsync(Uri address, string? ownHost, IReadOnlyDictionary<string, string>? headers, IReadOnlyDictionary<string, string>? form)
     {
         var gate = _perHost.GetOrAdd(address.Host, _ => new SemaphoreSlim(2));
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
             using var limit = new CancellationTokenSource(Timeout);
-            using var request = new HttpRequestMessage(HttpMethod.Get, address);
+            using var request = new HttpRequestMessage(form is null ? HttpMethod.Get : HttpMethod.Post, address);
+            request.Content = form is null ? null : new FormUrlEncodedContent(form);
+            foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+            {
+                request.Headers.TryAddWithoutValidation(name, value);
+            }
+
             request.Options.Set(OwnHost, ownHost);
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                throw new SiteException($"{address.Host} answered {(int)response.StatusCode} {response.ReasonPhrase}.");
+                throw new SiteException($"{address.Host} answered {(int)response.StatusCode} {response.ReasonPhrase}.", status: (int)response.StatusCode);
             }
 
             await using var body = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);

@@ -1,4 +1,5 @@
 using Jellyfin.Plugin.WebsiteStreams.Channel;
+using Jellyfin.Plugin.WebsiteStreams.Players;
 using Jellyfin.Plugin.WebsiteStreams.Sites;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Channels;
@@ -22,6 +23,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ISiteReader, FeedReader>();
         serviceCollection.AddSingleton<SiteReaders>();
 
+        serviceCollection.AddSingleton<TwitchClient>();
         serviceCollection.AddSingleton<StreamOpener>();
         serviceCollection.AddSingleton<FoundItems>();
         serviceCollection.AddSingleton<ChannelBrowser>();

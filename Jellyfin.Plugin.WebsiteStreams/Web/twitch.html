@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Twitch</title>
+<style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #101010; color: #eee; font: 16px/1.45 "Noto Sans", system-ui, sans-serif; }
+    a { color: inherit; text-decoration: none; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: .7em 1em; padding: 1em max(3.3%, env(safe-area-inset-left)); }
+    h1 { margin: 0; font-size: 1.35em; font-weight: 600; }
+    main { padding: 0 max(3.3%, env(safe-area-inset-left)) 3em; }
+    h2 { margin: 1em 0 .7em; font-size: 1.15em; font-weight: 600; }
+    form { flex: 1 1 14em; max-width: 26em; margin-left: auto; }
+    input { width: 100%; padding: .6em .8em; font: inherit; color: inherit; background: #242424; border: 1px solid #3a3a3a; border-radius: 6px; }
+    nav { display: flex; gap: .4em; }
+    .btn, nav a { display: inline-block; padding: .5em 1em; border: 0; border-radius: 6px; font: inherit; color: inherit; background: #242424; cursor: pointer; }
+    .btn:hover, nav a:hover { background: #303030; }
+    nav a[aria-current] { background: #00a4dc; color: #000; }
+    :focus-visible { outline: 2px solid #00a4dc; outline-offset: 2px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17em, 100%), 1fr)); gap: 1.2em 1em; }
+    .grid.tall { grid-template-columns: repeat(auto-fill, minmax(8em, 1fr)); }
+    .card { min-width: 0; }
+    .pic { position: relative; display: block; aspect-ratio: 16/9; margin-bottom: .5em; overflow: hidden; border-radius: 6px; background: #242424; }
+    .tall .pic { aspect-ratio: 3/4; }
+    .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .views { position: absolute; left: .5em; bottom: .5em; padding: .1em .5em; border-radius: 4px; background: rgba(0,0,0,.8); font-size: .8em; }
+    .card b, .card span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .card b { font-weight: 600; }
+    .card .dim, .dim { color: #aaa; font-size: .9em; }
+    .note { max-width: 40em; margin: 2em 0; }
+    .more { display: block; margin: 1.5em auto 0; }
+    iframe { display: block; width: 100%; min-width: 400px; min-height: 300px; height: min(56.25vw, 100vh - 11em); border: 0; background: #000; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6em 1em; margin: 0 0 .8em; }
+    .bar h2 { margin: 0; }
+</style>
+</head>
+<body>
+<header>
+    <a class="btn" id="back" href="../web/">Back to Jellyfin</a>
+    <h1>Twitch</h1>
+    <nav aria-label="Lists">
+        <a href="#/" id="nav-live">Live now</a>
+        <a href="#/categories" id="nav-categories">Categories</a>
+    </nav>
+    <form id="search" role="search"><input id="q" type="search" maxlength="100" placeholder="Search live channels and categories" aria-label="Search live channels and categories" autocomplete="off"></form>
+</header>
+<main id="main" aria-live="polite"></main>
+<script>
+(function () {
+    'use strict';
+    var main = document.getElementById('main');
+    var search = document.getElementById('q');
+    var token = null;
+    var view = 0; // Goes up with every page shown, so a late answer for an earlier one is dropped.
+
+    function el(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) { e.className = cls; }
+        if (text) { e.textContent = text; }
+        return e;
+    }
+
+    function note(text, linkText, href) {
+        var p = el('p', 'note', text + ' ');
+        if (href) {
+            var a = el('a', 'btn', linkText);
+            a.href = href;
+            p.appendChild(a);
+        }
+        return p;
+    }
+
+    function show() {
+        main.textContent = '';
+        for (var i = 0; i < arguments.length; i++) { if (arguments[i]) { main.appendChild(arguments[i]); } }
+    }
+
+    // The person's own Jellyfin sign-in, kept by Jellyfin's web client in this browser.
+    function signIn() {
+        if (token) { return Promise.resolve(token); }
+        var servers = [];
+        try { servers = JSON.parse(localStorage.getItem('jellyfin_credentials')).Servers || []; } catch (e) { /* not signed in */ }
+        servers = servers.filter(function (s) { return s && s.AccessToken; });
+        if (!servers.length) { return Promise.reject(new Error('signin')); }
+        return fetch('../System/Info/Public').then(function (r) { return r.json(); }).then(function (info) {
+            var own = servers.filter(function (s) { return s.Id === info.Id; })[0];
+            if (!own) { throw new Error('signin'); }
+            token = own.AccessToken;
+            return token;
+        });
+    }
+
+    function get(path, query) {
+        var parts = Object.keys(query || {}).filter(function (k) { return query[k]; })
+            .map(function (k) { return k + '=' + encodeURIComponent(query[k]); });
+        return signIn().then(function (t) {
+            return fetch('Twitch/' + path + (parts.length ? '?' + parts.join('&') : ''), { headers: { Authorization: 'MediaBrowser Token="' + t + '"' } });
+        }).then(function (r) {
+            if (r.status === 401) { token = null; throw new Error('signin'); }
+            if (!r.ok) { throw new Error('Twitch isn\'t available on this server right now.'); }
+            return r.json();
+        }).then(function (a) {
+            if (a.Error) { throw new Error(a.Error); }
+            return a;
+        });
+    }
+
+    function problem(e) {
+        if (e.message === 'signin') { return note('Sign in to Jellyfin in this browser first, then come back to this page.', 'Sign in', '../web/'); }
+        return note(e instanceof TypeError ? 'The server can\'t be reached.' : e.message);
+    }
+
+    function views(n) {
+        return (n >= 1000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace('.0', '') + 'K' : n) + (n === 1 ? ' viewer' : ' viewers');
+    }
+
+    function picture(address) {
+        var box = el('span', 'pic');
+        if (address) {
+            var img = el('img');
+            img.loading = 'lazy';
+            img.alt = '';
+            img.src = address;
+            img.addEventListener('error', function () { img.remove(); });
+            box.appendChild(img);
+        }
+        return box;
+    }
+
+    function streamCard(s) {
+        var a = el('a', 'card');
+        a.href = '#/watch/' + encodeURIComponent(s.Login);
+        var pic = picture(s.Picture);
+        pic.appendChild(el('span', 'views', views(s.Viewers)));
+        a.appendChild(pic);
+        var title = el('b', '', s.Title || s.Name);
+        title.title = s.Title;
+        a.appendChild(title);
+        a.appendChild(el('span', 'dim', s.Name + (s.Category ? ' · ' + s.Category : '')));
+        return a;
+    }
+
+    function categoryCard(c) {
+        var a = el('a', 'card');
+        a.href = '#/category/' + encodeURIComponent(c.Id) + '/' + encodeURIComponent(c.Name);
+        a.appendChild(picture(c.Picture));
+        a.appendChild(el('b', '', c.Name));
+        return a;
+    }
+
+    function grid(items, card, tall) {
+        var g = el('div', 'grid' + (tall ? ' tall' : ''));
+        items.forEach(function (i) { g.appendChild(card(i)); });
+        return g;
+    }
+
+    // A list of streams with a button for more. Lists move while people read them, so a stream is only shown once.
+    function streams(heading, page, query, empty) {
+        var box = el('section');
+        box.appendChild(el('h2', '', heading));
+        if (!page.Streams.length) { box.appendChild(note(empty)); return box; }
+        var seen = {};
+        function fresh(list) { return list.filter(function (s) { return seen[s.Login] ? false : (seen[s.Login] = true); }); }
+        var g = grid(fresh(page.Streams), streamCard);
+        box.appendChild(g);
+        var next = page.Next;
+        if (next) {
+            var more = el('button', 'btn more', 'Show more');
+            more.type = 'button';
+            more.addEventListener('click', function () {
+                more.disabled = true;
+                get('Streams', Object.assign({}, query, { after: next })).then(function (p) {
+                    fresh(p.Streams).forEach(function (s) { g.appendChild(streamCard(s)); });
+                    next = p.Next;
+                    if (!next || !p.Streams.length) { more.remove(); }
+                    more.disabled = false;
+                }, function (e) { more.replaceWith(problem(e)); });
+            });
+            box.appendChild(more);
+        }
+        return box;
+    }
+
+    function live(now) {
+        return Promise.all([get('Channels').catch(function (e) { return { Error: e }; }), get('Streams')]).then(function (r) {
+            if (view !== now) { return; }
+            var own = r[0].Error ? null : r[0].Any ? streams('Our channels', r[0], {}, 'None of them are live right now.') : null;
+            show(own, streams('Most watched', r[1], {}, 'Nobody is live right now.'));
+        });
+    }
+
+    function category(now, id, name) {
+        return get('Streams', { category: id }).then(function (p) {
+            if (view === now) { show(streams(name || 'Category', p, { category: id }, 'Nobody is live in this category right now.')); }
+        });
+    }
+
+    function categories(now) {
+        return get('Categories').then(function (p) {
+            if (view === now) { show(el('h2', '', 'Most watched categories'), grid(p.Categories, categoryCard, true)); }
+        });
+    }
+
+    function find(now, words) {
+        return Promise.all([get('Streams', { query: words }), get('Categories', { query: words })]).then(function (r) {
+            if (view !== now) { return; }
+            var found = r[1].Categories.slice(0, 8);
+            show(streams('Live channels for “' + words + '”', r[0], { query: words }, 'No live channel matches.'),
+                found.length ? el('h2', '', 'Categories') : null, found.length ? grid(found, categoryCard, true) : null);
+        });
+    }
+
+    // Twitch only plays in its own player, on a page with HTTPS, and at least 400 by 300 pixels large.
+    function watch(login) {
+        var outside = 'https://www.twitch.tv/' + encodeURIComponent(login);
+        var bar = el('div', 'bar');
+        bar.appendChild(el('h2', '', login));
+        var link = el('a', 'btn', 'Open on Twitch');
+        link.href = outside;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        bar.appendChild(link);
+        if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+            show(bar, note('Twitch\'s player only works when Jellyfin is opened with an https:// address.'));
+            return;
+        }
+        var holder = el('div');
+        show(bar, holder);
+        function fit() {
+            if (!holder.isConnected) { window.removeEventListener('resize', fit); return; }
+            var wide = holder.clientWidth >= 400;
+            if (wide && !holder.querySelector('iframe')) {
+                var hosts = [location.hostname];
+                var outer = location.ancestorOrigins || [];
+                for (var i = 0; i < outer.length; i++) {
+                    try { var h = new URL(outer[i]).hostname; if (hosts.indexOf(h) < 0) { hosts.push(h); } } catch (e) { /* no address */ }
+                }
+                var frame = el('iframe');
+                frame.title = login + ' on Twitch';
+                frame.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
+                frame.allowFullscreen = true;
+                frame.src = 'https://player.twitch.tv/?channel=' + encodeURIComponent(login) + hosts.map(function (h) { return '&parent=' + encodeURIComponent(h); }).join('');
+                holder.textContent = '';
+                holder.appendChild(frame);
+            } else if (!wide && !holder.firstChild) {
+                // A stream that is already playing stays when the phone is turned back.
+                holder.textContent = '';
+                holder.appendChild(note('This screen is too narrow for Twitch\'s player. Turn your phone sideways, or open the stream on Twitch.'));
+            }
+        }
+        window.addEventListener('resize', fit);
+        fit();
+    }
+
+    function route() {
+        var now = ++view;
+        var parts = location.hash.replace(/^#\/?/, '').split('/').map(function (p) { try { return decodeURIComponent(p); } catch (e) { return ''; } });
+        var page = parts[0];
+        search.value = page === 'search' ? parts[1] || '' : '';
+        ['live', 'categories'].forEach(function (n) {
+            var on = n === (page === 'category' ? 'categories' : page || 'live');
+            document.getElementById('nav-' + n).toggleAttribute('aria-current', on);
+        });
+        window.scrollTo(0, 0);
+        if (page === 'watch' && /^[A-Za-z0-9_]{2,25}$/.test(parts[1] || '')) { watch(parts[1]); return; }
+        show(note('Loading…'));
+        (page === 'categories' ? categories(now)
+            : page === 'category' && parts[1] ? category(now, parts[1], parts[2])
+            : page === 'search' && parts[1] ? find(now, parts[1])
+            : live(now)).catch(function (e) { if (view === now) { show(problem(e)); } });
+    }
+
+    document.getElementById('search').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var words = search.value.trim();
+        if (words) { location.hash = '#/search/' + encodeURIComponent(words); }
+    });
+    // Inside a tab of Jellyfin there's nothing to go back to.
+    if (window.top !== window) { document.getElementById('back').remove(); }
+    window.addEventListener('hashchange', route);
+    route();
+})();
+</script>
+</body>
+</html>

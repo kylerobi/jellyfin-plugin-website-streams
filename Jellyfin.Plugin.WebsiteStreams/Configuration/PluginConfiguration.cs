@@ -26,12 +26,26 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets how many seconds Jellyfin's search waits for the websites.</summary>
     public int SearchSeconds { get; set; } = 4;
 
+    /// <summary>Gets or sets the client ID of the administrator's app on Twitch's developer site. Without one there is no Twitch page.</summary>
+    public string TwitchClientId { get; set; } = string.Empty;
+
+    public string TwitchClientSecret { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the Twitch channels to show first, one per line.</summary>
+    public string TwitchChannels { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the two-letter language of the streams to list, or empty for all.</summary>
+    public string TwitchLanguage { get; set; } = string.Empty;
+
     /// <summary>Gets or sets when the settings were last saved, set by the server.</summary>
     /// <remarks>
     /// Part of the fingerprint. Without it, changing something and changing it back would bring back Jellyfin's stored
     /// answer from before, while the items that belong to it were deleted in between.
     /// </remarks>
     public long SavedAt { get; set; }
+
+    internal Players.TwitchKey? TwitchKey()
+        => TwitchClientId is { Length: > 0 } id && TwitchClientSecret is { Length: > 0 } secret ? new(id, secret) : null;
 
     internal IReadOnlyList<SiteConfig> ActiveSites() => (Sites ?? []).Where(s => s is { Enabled: true }).ToList();
 
@@ -48,6 +62,11 @@ public class PluginConfiguration : BasePluginConfiguration
         ItemsPerCategory = Math.Clamp(ItemsPerCategory, 10, 200);
         SearchSeconds = Math.Clamp(SearchSeconds, 1, 15);
         MaxHeight = Math.Clamp(MaxHeight, 0, 4320);
+        TwitchClientId = (TwitchClientId ?? string.Empty).Trim();
+        TwitchClientSecret = (TwitchClientSecret ?? string.Empty).Trim();
+        TwitchChannels = string.Join('\n', Players.TwitchClient.ParseChannels(TwitchChannels));
+        TwitchLanguage = (TwitchLanguage ?? string.Empty).Trim().ToLowerInvariant();
+        TwitchLanguage = TwitchLanguage.Length == 2 && TwitchLanguage.All(char.IsAsciiLetterLower) ? TwitchLanguage : string.Empty;
         Sites = (Sites ?? []).Where(s => s is not null).ToArray();
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var site in Sites)
