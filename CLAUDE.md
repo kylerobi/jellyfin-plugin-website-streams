@@ -8,6 +8,9 @@ Jellyfin plugin (C#, `Jellyfin.Plugin.WebsiteStreams/`) that shows videos and li
 - No reader that pulls streams out of web pages, and nothing that gets around copy protection, sign-ins or other access controls.
 - A website is one class: `Sites/ISiteReader`, registered in `ServiceRegistrator`. Nothing else has to change, except a hint in `configPage.html` if it needs its own settings.
 
+- `Sites/SiteFinder` adds a website from its address: known ones, PeerTube (`/api/v1/config`), or a feed named in the page's header (`<link rel="alternate">`). It never looks for streams in the page. The menu in the settings is `SiteFinder.Known`.
+- Checked and left out: ESA (no feed or API; its list is only a web page) and the US House (live video is on YouTube, and its terms only allow news and public affairs use).
+
 ## How it hooks into Jellyfin
 
 - `WebsiteChannel` is an `IChannel`. Jellyfin stores the listed items and **deletes** those that a new list leaves out, with favourites and progress. So a failed read throws or returns the last good list, never an empty one, and an item someone is watching is always kept.
@@ -40,7 +43,7 @@ The workflow only runs for `main`, `beta`, pull requests and tags, and only when
 ## Testing
 
 - Docker: `jellyfin/jellyfin:latest` (12.x) with the DLL in `/config/plugins/WebsiteStreams_<v>/`. Jellyfin answers `/System/Info/Public` before it's ready; wait for "Startup complete" in the log.
-- `WEBSITESTREAMS_TEST_ARCHIVE`, `WEBSITESTREAMS_TEST_NASA` (base addresses) and `WEBSITESTREAMS_TEST_HOST` (a local host that may be played from) point the plugin at a stand-in server. `WEBSITESTREAMS_TEST_TWITCH` does the same for Twitch's sign-in and API.
+- `WEBSITESTREAMS_TEST_ARCHIVE`, `WEBSITESTREAMS_TEST_NASA`, `WEBSITESTREAMS_TEST_NOAA` (base addresses) and `WEBSITESTREAMS_TEST_HOST` (a local host that may be played from) point the plugin at a stand-in server. `WEBSITESTREAMS_TEST_TWITCH` does the same for Twitch's sign-in and API.
 - For the Twitch page, use `http://localhost`, which counts as secure, and stub `player.twitch.tv` in Playwright.
 - Try browsing, search (new words, and the same words at once), playback with seeking, a live stream, a website that fails, and changing the settings and back.
 - Jellyfin 12's API needs `Authorization: MediaBrowser ... Token="..."` (X-Emby-Token returns 401).

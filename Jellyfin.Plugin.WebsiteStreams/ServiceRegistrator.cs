@@ -20,8 +20,12 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         // To support another website, write an ISiteReader for its official API or feed and add it here.
         serviceCollection.AddSingleton<ISiteReader, InternetArchiveReader>();
         serviceCollection.AddSingleton<ISiteReader, NasaReader>();
-        serviceCollection.AddSingleton<ISiteReader, FeedReader>();
+        serviceCollection.AddSingleton<ISiteReader, OceanTodayReader>();
+        serviceCollection.AddSingleton<ISiteReader, PeerTubeReader>();
+        serviceCollection.AddSingleton<FeedReader>();
+        serviceCollection.AddSingleton<ISiteReader>(services => services.GetRequiredService<FeedReader>());
         serviceCollection.AddSingleton<SiteReaders>();
+        serviceCollection.AddSingleton<SiteFinder>();
 
         serviceCollection.AddSingleton<TwitchClient>();
         serviceCollection.AddSingleton<StreamOpener>();

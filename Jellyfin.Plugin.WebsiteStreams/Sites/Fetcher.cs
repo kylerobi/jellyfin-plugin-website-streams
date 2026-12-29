@@ -78,7 +78,14 @@ public sealed class Fetcher : IDisposable
             throw new SiteException($"The address starts with {address.Scheme}:, which can't be played.");
         }
 
-        await ResolveAsync(address.DnsSafeHost, ownHost, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await ResolveAsync(address.DnsSafeHost, ownHost, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SiteException ex) when (ex.InnerException is SocketException && HttpClient.DefaultProxy.GetProxy(address) is not null)
+        {
+            // Behind a proxy a server often can't look up names itself. The proxy does that when the video is played.
+        }
     }
 
     public void Dispose() => _http.Dispose();

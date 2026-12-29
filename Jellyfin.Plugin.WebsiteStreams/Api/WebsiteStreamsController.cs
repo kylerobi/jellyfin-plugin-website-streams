@@ -11,7 +11,7 @@ namespace Jellyfin.Plugin.WebsiteStreams.Api;
 [Route("WebsiteStreams")]
 [ApiExplorerSettings(IgnoreApi = true)]
 [Produces("application/json")]
-public class WebsiteStreamsController(SiteReaders readers, StreamOpener opener) : ControllerBase
+public class WebsiteStreamsController(SiteReaders readers, SiteFinder finder, StreamOpener opener) : ControllerBase
 {
     /// <summary>The kinds of website that can be added, with their usual categories.</summary>
     [HttpGet("Types")]
@@ -22,6 +22,24 @@ public class WebsiteStreamsController(SiteReaders readers, StreamOpener opener) 
             r.Name,
             Categories = string.Join('\n', r.Categories(new SiteConfig { Type = r.Type }).Select(c => $"{c.Name} | {c.Id}"))
         }));
+
+    /// <summary>The websites to choose from, ready to add.</summary>
+    [HttpGet("Known")]
+    public IActionResult Known() => Ok(SiteFinder.Known);
+
+    /// <summary>Works out how to add a website from its address.</summary>
+    [HttpPost("Find")]
+    public async Task<IActionResult> Find([FromBody] FindRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(new { Site = await finder.FindAsync(request.Address ?? string.Empty, cancellationToken).ConfigureAwait(false) });
+        }
+        catch (SiteException ex)
+        {
+            return Ok(new { Error = ex.Message });
+        }
+    }
 
     /// <summary>Tries a website before it's saved: reads each category and opens the first video.</summary>
     [HttpPost("Test")]
@@ -73,3 +91,6 @@ public class WebsiteStreamsController(SiteReaders readers, StreamOpener opener) 
         void Add(bool ok, string text) => lines.Add(new { Ok = ok, Text = text });
     }
 }
+
+/// <summary>A website's address, as the administrator typed it.</summary>
+public sealed record FindRequest(string? Address);

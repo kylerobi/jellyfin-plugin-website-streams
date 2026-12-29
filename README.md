@@ -4,6 +4,9 @@ Adds a channel to Jellyfin with videos and live streams from websites that offer
 
 - **Internet Archive:** films from the collections you choose. The Prelinger Archives, classic TV commercials and NASA are set up to begin with.
 - **NASA:** videos from the NASA Image and Video Library, in categories you choose.
+- **NOAA Ocean Today:** short films about the ocean from the U.S. agency NOAA, in the public domain unless noted.
+- **Blender:** the Blender Studio's animated films, and Blender's other videos.
+- **PeerTube:** any website that runs PeerTube, including its live streams. You choose the channels.
 - **Video feeds:** any website that publishes its videos as an RSS or Atom feed, including video podcasts. Live streams in a feed (HLS) work too.
 - **In Jellyfin's search:** searching in Jellyfin also asks the websites, and shows what they find under Videos. You can turn this off.
 - **Fresh links:** the plugin asks the website for the video's address when someone presses play, so links that expire keep working.
@@ -27,7 +30,7 @@ Requires Jellyfin 12 or newer.
 
 ## Set it up
 
-1. Open **Dashboard → Website Streams**, pick a kind of website and press **Add**.
+1. Open **Dashboard → Website Streams**. Choose a website from the menu and press **Add**, or type a website's address and press **Find and add**. That works for the websites in the menu, for PeerTube websites, and for websites that link to their own video feed.
 2. Change the categories if you like, and press **Test** to see whether each one works.
 3. Press **Save**. The channel appears on the home screen after a reload.
 
