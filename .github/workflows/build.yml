@@ -1,6 +1,7 @@
 name: Build
 
 # Builds only for changes to the plugin itself, on main, beta and pull requests, to save GitHub Actions minutes.
+# GitHub skips the run when a brand new branch holds only commits it already has, so create `beta` with a new commit.
 on:
   push:
     branches: [main, beta]
