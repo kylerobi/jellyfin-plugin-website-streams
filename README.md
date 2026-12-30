@@ -29,6 +29,8 @@ You're responsible for having the right to show a website's videos to the people
 
 Requires Jellyfin 12 or newer.
 
+**Tabs and Menus:** Website Streams is meant to run together with [Tabs and Menus](https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus). If that plugin is missing, the settings page offers to install it; if you still have Custom Tabs, it offers to replace it and keeps your tabs and settings. Website Streams works without it too.
+
 ## Set it up
 
 1. Open **Dashboard → Website Streams**. Choose a website from the menu and press **Add**, or type a website's address and press **Find and add**. That works for the websites in the menu, for PeerTube websites, for websites that link to their own video feed, and for the address of an IPTV playlist.
