@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Website Streams</title></head>
+<body>
+<div id="WebsiteStreamsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox,emby-select">
+    <div data-role="content">
+        <div class="content-primary">
+<!-- Asks for the Tabs and Menus plugin when it isn't there. Same block in every plugin of the catalog; its source is
+     docs/needs-tabs-and-menus.html in jellyfin-plugin-tabs-and-menus. Paste it at the top of the settings page, inside
+     its content-primary element, and set data-plugin to the plugin's name. -->
+<div class="needsTabsAndMenus" data-plugin="Website Streams" role="status" hidden style="border:1px solid #096b48;border-radius:.6em;padding:1em 1.2em;margin:0 0 1.5em;background:rgba(9,107,72,.18);"></div>
+<script>
+(function () {
+    var id = 'fbacd0b6fd464a05b0a42045d6a135b0';
+    var first = [2, 0, 0, 293]; // before this it was called Custom Tabs
+    var plain = function (guid) { return String(guid || '').replace(/-/g, '').toLowerCase(); };
+    var isNew = function (version) {
+        var parts = String(version || '').split('.').map(Number);
+        for (var i = 0; i < 4; i++) {
+            if ((parts[i] || 0) !== first[i]) { return (parts[i] || 0) > first[i]; }
+        }
+        return true;
+    };
+    var get = function (path) { return ApiClient.getJSON(ApiClient.getUrl(path)); };
+    var post = function (path, query) { return ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl(path, query) }); };
+
+    document.querySelectorAll('.needsTabsAndMenus:not([data-ready])').forEach(function (box) {
+        box.setAttribute('data-ready', '');
+        var plugin = box.getAttribute('data-plugin');
+        var show = function (text, label, action) {
+            box.replaceChildren();
+            var line = document.createElement('div');
+            line.textContent = text;
+            box.appendChild(line);
+            if (label) {
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'raised button-submit emby-button';
+                button.style.marginTop = '.8em';
+                button.textContent = label;
+                button.addEventListener('click', function () {
+                    button.disabled = true;
+                    button.textContent = 'One moment...';
+                    action().catch(function (error) {
+                        console.error('Tabs and Menus could not be installed', error);
+                        show('That didn\'t work. You can install Tabs and Menus from the catalog on the Dashboard\'s Plugins page instead.', 'Try again', action);
+                    });
+                });
+                box.appendChild(button);
+            }
+            box.hidden = false;
+        };
+        var restart = function () { show('Restart Jellyfin to finish the change to Tabs and Menus.'); };
+        var install = function () {
+            return get('Packages').then(function (packages) {
+                var found = null;
+                (packages || []).forEach(function (item) {
+                    if (plain(item.guid || item.Guid || item.id || item.Id) !== id) { return; }
+                    (item.versions || item.Versions || []).forEach(function (v) {
+                        if (!found && isNew(v.version || v.Version)) {
+                            found = { name: item.name || item.Name, version: v.version || v.Version, repository: v.repositoryUrl || v.RepositoryUrl };
+                        }
+                    });
+                });
+                if (!found) {
+                    show('Tabs and Menus isn\'t in your plugin catalogs. Add this repository on the Dashboard\'s Plugins page, then try again: '
+                        + 'https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest.json', 'Try again', install);
+                    return null;
+                }
+                var query = { assemblyGuid: id, version: found.version };
+                if (found.repository) { query.repositoryUrl = found.repository; }
+                return post('Packages/Installed/' + encodeURIComponent(found.name), query).then(restart);
+            });
+        };
+
+        // Tabs and Menus is for Jellyfin 12 and newer.
+        get('System/Info/Public').then(function (server) {
+            return parseInt(server.Version, 10) < 12 ? null : get('Plugins');
+        }).then(function (plugins) {
+            if (!plugins) { return; }
+            var mine = plugins.filter(function (p) { return plain(p.Id) === id && p.Status !== 'Deleted'; });
+            var current = mine.filter(function (p) { return isNew(p.Version); });
+            var has = function (status) { return current.filter(function (p) { return p.Status === status; })[0]; };
+            if (has('Active')) { return; }
+            if (has('Restart')) { restart(); return; }
+            var off = has('Disabled');
+            if (off) {
+                show(plugin + ' is meant to run together with Tabs and Menus, which is turned off.', 'Turn on Tabs and Menus', function () {
+                    return post('Plugins/' + off.Id + '/' + off.Version + '/Enable').then(restart);
+                });
+            } else if (mine.length) {
+                show('Custom Tabs is now called Tabs and Menus, and ' + plugin + ' is meant to run together with it. Your tabs, images and settings are kept.',
+                    'Replace Custom Tabs with Tabs and Menus', install);
+            } else {
+                show(plugin + ' is meant to run together with Tabs and Menus, which edits Jellyfin\'s tabs and menus and keeps the pages of these plugins together in the Dashboard\'s menu. '
+                    + plugin + ' keeps working until you install it.', 'Install Tabs and Menus', install);
+            }
+        }).catch(function (error) { console.warn('Could not check for Tabs and Menus', error); });
+    });
+})();
+</script>
+            <style>
+                #WebsiteStreamsConfigPage form { max-width: 50em; }
+                #WebsiteStreamsConfigPage h2 { margin: 0 0 .3em; }
+                #WebsiteStreamsConfigPage h3 { margin: 1.8em 0 .6em; font-size: 1.1em; font-weight: 600; }
+                #WebsiteStreamsConfigPage .ws-lead { margin: 0 0 1em; opacity: .75; }
+                #WebsiteStreamsConfigPage .ws-site { margin: 0 0 1em; padding: 1em; border: 1px solid rgba(128,128,128,.2); border-radius: 8px; background: rgba(128,128,128,.09); }
+                #WebsiteStreamsConfigPage .ws-head { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin: 0 0 .8em; }
+                #WebsiteStreamsConfigPage .ws-head b { font-size: 1.05em; }
+                #WebsiteStreamsConfigPage .ws-site label, #WebsiteStreamsConfigPage .ws-options label { display: block; margin: 0 0 1em; font-size: .92em; }
+                #WebsiteStreamsConfigPage .ws-site .ws-on { display: flex; align-items: center; gap: .5em; margin: 0; }
+                #WebsiteStreamsConfigPage .ws-proxy { margin: 0 0 1em; }
+                #WebsiteStreamsConfigPage .ws-nested { margin: .7em 0 0 .6em; padding: 0 0 0 1em; border-left: 2px solid rgba(128,128,128,.35); }
+                #WebsiteStreamsConfigPage .ws-text { display: block; width: 100%; box-sizing: border-box; margin-top: .3em; padding: .55em .6em; background: #292929; color: inherit; border: 1px solid rgba(255,255,255,.16); border-radius: 4px; font: inherit; }
+                #WebsiteStreamsConfigPage textarea.ws-text { font-family: monospace; font-size: 1em; }
+                #WebsiteStreamsConfigPage .ws-help { display: block; margin-top: .35em; opacity: .7; }
+                #WebsiteStreamsConfigPage .ws-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; }
+                #WebsiteStreamsConfigPage .ws-row button { margin: 0; }
+                #WebsiteStreamsConfigPage .ws-row .ws-text { flex: 1 1 14em; width: auto; margin: 0; }
+                #WebsiteStreamsConfigPage .ws-new .ws-row { margin-top: .3em; }
+                #WebsiteStreamsConfigPage .ws-new .ws-msg { margin: 0; min-height: 0; }
+                #WebsiteStreamsConfigPage .ws-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16em, 100%), 1fr)); gap: 0 1em; }
+                #WebsiteStreamsConfigPage .ws-result { margin: .8em 0 0; padding: 0; list-style: none; font-size: .92em; }
+                #WebsiteStreamsConfigPage .ws-result li { margin: .25em 0; overflow-wrap: anywhere; }
+                #WebsiteStreamsConfigPage .ws-msg { margin: .8em 0 0; min-height: 1.4em; }
+                #WebsiteStreamsConfigPage .ws-err { color: #ff6b6b; }
+                #WebsiteStreamsConfigPage .ws-ok { color: #52b54b; }
+            </style>
+
+            <form id="WsForm" autocomplete="off" novalidate>
+                <h2>Website Streams</h2>
+                <p class="ws-lead">What you add here shows up in Jellyfin as a channel called Website Streams, which people can browse, search and play. Choose who sees it under Users, on each user's Access tab.</p>
+
+                <h3>Websites</h3>
+                <div id="WsSites"></div>
+                <div class="ws-site ws-new">
+                    <label>Choose a website<span class="ws-row"><select id="WsType" class="ws-text"></select><button is="emby-button" type="button" class="raised emby-button" id="WsAdd"><span>Add</span></button></span></label>
+                    <label>Or type its address<span class="ws-row"><input id="WsAddress" class="ws-text" type="text" inputmode="url" spellcheck="false" placeholder="example.org" /><button is="emby-button" type="button" class="raised emby-button" id="WsFind"><span>Find and add</span></button></span>
+                        <span class="ws-help">Works for the websites in the list, any website that runs PeerTube, any website that has its own video feed, and IPTV playlists. Streams aren't pulled out of other pages.</span></label>
+                    <div class="ws-msg" id="WsFound" role="status"></div>
+                </div>
+
+                <h3>Options</h3>
+                <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="UseInSearch" /><span>Show website videos in Jellyfin's search</span></label>
+                <div class="ws-options">
+                    <label>Videos in each category<input class="ws-text" type="number" id="ItemsPerCategory" min="10" max="200" /></label>
+                    <label>Read the lists again after (minutes)<input class="ws-text" type="number" id="RefreshMinutes" min="1" max="1440" /></label>
+                    <label>Longest wait in a search (seconds)<input class="ws-text" type="number" id="SearchSeconds" min="1" max="15" /></label>
+                    <label>Picture size<select class="ws-text" id="MaxHeight">
+                        <option value="0">Best available</option>
+                        <option value="1080">Up to 1080p</option>
+                        <option value="720">Up to 720p</option>
+                        <option value="480">Up to 480p</option>
+                    </select></label>
+                    <label>Proxy for IPTV playlists<input class="ws-text" type="text" inputmode="url" id="ProxyAddress" autocomplete="off" spellcheck="false" placeholder="http://10.0.0.5:8888" />
+                        <span class="ws-help">Optional. Playlists with "Use a proxy" ticked and no address of their own use this one. http:// or socks5://, with a port.</span></label>
+                </div>
+
+                <h3>Twitch page</h3>
+                <p class="ws-lead">A page of its own where people find live Twitch channels and watch them in Twitch's player. Twitch doesn't allow its streams in other players, so they can't be in the channel, and TV apps can't show them. Jellyfin has to be opened with an https:// address.</p>
+                <div class="ws-site">
+                    <label>Client ID<input class="ws-text" type="text" id="TwitchClientId" autocomplete="off" spellcheck="false" />
+                        <span class="ws-help">Free: register an application on <a is="emby-linkbutton" class="button-link" href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">Twitch's developer site</a>. For the OAuth redirect URL, enter http://localhost.</span></label>
+                    <label>Client secret<input class="ws-text" type="password" id="TwitchClientSecret" autocomplete="new-password" /></label>
+                    <label>Channels to show first<textarea class="ws-text" id="TwitchChannels" rows="4" spellcheck="false"></textarea>
+                        <span class="ws-help">One per line. They show at the top of the page while they're live.</span></label>
+                    <label>Language<input class="ws-text" type="text" id="TwitchLanguage" maxlength="2" placeholder="All" />
+                        <span class="ws-help">Two letters, such as en or es, to list only streams in that language. Search always covers all of them.</span></label>
+                    <div class="ws-row" id="WsTwitchRow"></div>
+                    <ul class="ws-result" id="WsTwitchResult"></ul>
+                    <p class="ws-help" id="WsTwitchLink"></p>
+                </div>
+
+                <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+                <div class="ws-msg" id="WsMsg" role="status"></div>
+            </form>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginId = 'b7d1f0c4-5a0e-4c39-9d5e-2f6c81a3e7d4';
+            var page = document.querySelector('#WebsiteStreamsConfigPage');
+            var numbers = ['ItemsPerCategory', 'RefreshMinutes', 'SearchSeconds', 'MaxHeight'];
+            var texts = ['ProxyAddress', 'TwitchClientId', 'TwitchClientSecret', 'TwitchChannels', 'TwitchLanguage'];
+            var types = [];
+            var known = [];
+            var sites = [];
+
+            function $(id) { return page.querySelector('#' + id); }
+            function say(text, kind) { $('WsMsg').textContent = text; $('WsMsg').className = 'ws-msg' + (kind ? ' ws-' + kind : ''); }
+            function typeOf(site) { return types.filter(function (t) { return t.Type === site.Type; })[0] || { Name: site.Type, Categories: '' }; }
+            function make(tag, cls, text) {
+                var el = document.createElement(tag);
+                if (cls) { el.className = cls; }
+                if (text) { el.textContent = text; }
+                return el;
+            }
+
+            function button(text, onClick) {
+                var b = make('button', 'raised emby-button');
+                b.type = 'button';
+                b.appendChild(make('span', '', text));
+                b.addEventListener('click', onClick);
+                return b;
+            }
+
+            function field(site, key, label, help, placeholder, rows) {
+                var box = make('label', '', label);
+                var input = make(rows ? 'textarea' : 'input', 'ws-text');
+                if (rows) { input.rows = rows; input.spellcheck = false; }
+                input.value = site[key] || '';
+                input.placeholder = placeholder || '';
+                input.addEventListener('input', function () { site[key] = input.value; });
+                box.appendChild(input);
+                if (help) { box.appendChild(make('span', 'ws-help', help)); }
+                return box;
+            }
+
+            function card(site) {
+                var type = typeOf(site);
+                var box = make('div', 'ws-site');
+                var head = make('div', 'ws-head');
+                head.appendChild(make('b', '', type.Name));
+                var on = make('label', 'ws-on');
+                var check = make('input');
+                check.type = 'checkbox';
+                check.checked = site.Enabled !== false;
+                check.addEventListener('change', function () { site.Enabled = check.checked; });
+                on.appendChild(check);
+                on.appendChild(make('span', '', 'Show'));
+                head.appendChild(on);
+                box.appendChild(head);
+
+                box.appendChild(field(site, 'Name', 'Name in Jellyfin', '', type.Name));
+                if (site.Type === 'feed') {
+                    box.appendChild(field(site, 'Url', 'Feed address', 'The website\'s own RSS or Atom feed with videos in it, such as a video podcast.', 'https://'));
+                } else {
+                    if (site.Type === 'iptv') { box.appendChild(field(site, 'Url', 'Playlist address', 'The address of an M3U playlist you have the right to use.', 'https://')); }
+                    if (site.Type === 'peertube') { box.appendChild(field(site, 'Url', 'Website address', '', 'https://')); }
+                    var help = site.Type === 'iptv'
+                        ? 'Empty shows all the playlist\'s groups. More than 20 are combined into broad ones like Sports and News. To choose, write one group per line, or a name of your own, then | and the group.'
+                        : site.Type === 'peertube'
+                        ? 'One per line: a name, then | and a channel\'s name, which is the part after /c/ in its address, or new, popular or live. Empty uses the ones shown.'
+                        : site.Type === 'noaa'
+                        ? 'One per line: a name, then | and one of the tags that Ocean Today uses, or all. Empty uses the ones shown.'
+                        : site.Type === 'archive'
+                        ? 'One per line: a name, then | and the collection\'s id, which is the last part of its address on archive.org. Search looks in these collections only. Empty uses the ones shown.'
+                        : 'One per line: a name, then | and the words to look for. Empty uses the ones shown.';
+                    box.appendChild(field(site, 'Categories', 'Categories', help, type.Categories, 6));
+                }
+
+                if (site.Type === 'iptv') { box.appendChild(proxy(site)); }
+
+                var result = make('ul', 'ws-result');
+                var row = make('div', 'ws-row');
+                var test = button('Test', function () {
+                    test.disabled = true;
+                    result.textContent = '';
+                    result.appendChild(make('li', '', 'Testing…'));
+                    ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('WebsiteStreams/Test'), data: JSON.stringify(filled(site)), contentType: 'application/json', dataType: 'json' }).then(function (lines) {
+                        result.textContent = '';
+                        lines.forEach(function (l) { result.appendChild(make('li', l.Ok ? 'ws-ok' : 'ws-err', l.Text)); });
+                    }, function () {
+                        result.textContent = '';
+                        result.appendChild(make('li', 'ws-err', 'The test couldn\'t run.'));
+                    }).then(function () { test.disabled = false; });
+                });
+                row.appendChild(test);
+                row.appendChild(button('Remove', function () { sites.splice(sites.indexOf(site), 1); draw(); }));
+                box.appendChild(row);
+                box.appendChild(result);
+                return box;
+            }
+
+            // For a test before saving: the address under Options may have changed too.
+            function filled(site) { return Object.assign({}, site, { ProxyAddress: (site.ProxyAddress || '').trim() || $('ProxyAddress').value.trim() }); }
+
+            // A checkbox with the proxy's address and a test under it, which show only while it's ticked.
+            function proxy(site) {
+                var box = make('div', 'ws-proxy');
+                var on = make('label', 'ws-on');
+                var check = make('input');
+                check.type = 'checkbox';
+                check.checked = !!site.UseProxy;
+                on.appendChild(check);
+                on.appendChild(make('span', '', 'Use a proxy'));
+                box.appendChild(on);
+
+                var inner = make('div', 'ws-nested');
+                inner.hidden = !check.checked;
+                inner.appendChild(field(site, 'ProxyAddress', 'Proxy address', 'Empty uses the one under Options. Otherwise http:// or socks5://, with a port, and http://name:password@address:port for a proxy with a sign-in. The playlist and its streams then only go through the proxy. Channel logos don\'t.', 'http://10.0.0.5:8888'));
+                var out = make('div', 'ws-msg');
+                out.setAttribute('role', 'status');
+                function tell(text, kind) { out.textContent = text; out.className = 'ws-msg' + (kind ? ' ws-' + kind : ''); }
+                var test = button('Test proxy', function () {
+                    test.disabled = true;
+                    tell('Testing…');
+                    ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('WebsiteStreams/TestProxy'), data: JSON.stringify(filled(site)), contentType: 'application/json', dataType: 'json' })
+                        .then(function (r) { tell(r.Text, r.Ok ? 'ok' : 'err'); }, function () { tell('The test couldn\'t run.', 'err'); })
+                        .then(function () { test.disabled = false; });
+                });
+                var row = make('div', 'ws-row');
+                row.appendChild(test);
+                inner.appendChild(row);
+                inner.appendChild(out);
+                box.appendChild(inner);
+                check.addEventListener('change', function () { site.UseProxy = check.checked; inner.hidden = !check.checked; });
+                return box;
+            }
+
+            function draw() {
+                var box = $('WsSites');
+                box.textContent = '';
+                sites.forEach(function (s) { box.appendChild(card(s)); });
+                if (!sites.length) { box.appendChild(make('p', 'ws-lead', 'No websites yet. Choose one below or type an address, then press Save.')); }
+            }
+
+            function drawLink(c) {
+                var box = $('WsTwitchLink');
+                box.textContent = '';
+                if (!c.TwitchClientId || !c.TwitchClientSecret) { return; }
+                var address = new URL(ApiClient.getUrl('WebsiteStreams/Twitch'), location.href).href;
+                box.appendChild(document.createTextNode('To give people a way in, add this address to Jellyfin\'s menu, for example with the Custom Menu Links plugin: '));
+                var a = make('a', 'button-link', address);
+                a.href = address;
+                a.target = '_blank';
+                box.appendChild(a);
+            }
+
+            function fill(c) {
+                sites = c.Sites || [];
+                numbers.forEach(function (id) { $(id).value = c[id]; });
+                texts.forEach(function (id) { $(id).value = c[id] || ''; });
+                $('UseInSearch').checked = c.UseInSearch;
+                drawLink(c);
+                draw();
+            }
+
+            $('WsTwitchRow').appendChild(button('Test', function () {
+                var out = $('WsTwitchResult');
+                function tell(ok, text) { out.textContent = ''; out.appendChild(make('li', ok === null ? '' : ok ? 'ws-ok' : 'ws-err', text)); }
+                var key = { Id: $('TwitchClientId').value.trim(), Secret: $('TwitchClientSecret').value.trim() };
+                if (!key.Id || !key.Secret) { tell(false, 'Enter the client ID and the client secret first.'); return; }
+                tell(null, 'Testing…');
+                ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('WebsiteStreams/Twitch/Test'), data: JSON.stringify(key), contentType: 'application/json', dataType: 'json' })
+                    .then(function (r) { tell(r.Ok, r.Text); }, function () { tell(false, 'The test couldn\'t run.'); });
+            }));
+
+            function add(site) {
+                sites.push({ Id: '', Enabled: true, Type: site.Type, Name: site.Name || '', Url: site.Url || '', Categories: site.Categories || '' });
+                draw();
+            }
+
+            function found(text, kind) { $('WsFound').textContent = text; $('WsFound').className = 'ws-msg' + (kind ? ' ws-' + kind : ''); }
+
+            $('WsAdd').addEventListener('click', function () {
+                var site = known[$('WsType').value];
+                add(site);
+                found((site.Name || typeOf(site).Name) + ' is added above. Press Save to keep it.', 'ok');
+            });
+
+            function find() {
+                var address = $('WsAddress').value.trim();
+                if (!address) { found('Type the website\'s address first.', 'err'); return; }
+                $('WsFind').disabled = true;
+                found('Looking at the website…');
+                ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('WebsiteStreams/Find'), data: JSON.stringify({ Address: address }), contentType: 'application/json', dataType: 'json' }).then(function (r) {
+                    if (r.Error) { found(r.Error, 'err'); return; }
+                    add(r.Site);
+                    $('WsAddress').value = '';
+                    found(r.Site.Name + ' is added above. Press Test to try it, and Save to keep it.', 'ok');
+                }, function () { found('The website couldn\'t be looked up.', 'err'); }).then(function () { $('WsFind').disabled = false; });
+            }
+
+            $('WsFind').addEventListener('click', find);
+            $('WsAddress').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); find(); } });
+
+            $('WsForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                if (sites.some(function (s) { return ['feed', 'peertube', 'iptv'].indexOf(s.Type) >= 0 && !/^https?:\/\/[^/]/i.test((s.Url || '').trim()); })) {
+                    say('Each feed, playlist and PeerTube website needs an address that starts with http:// or https://.', 'err');
+                    return;
+                }
+                if (sites.some(function (s) { return s.UseProxy && !filled(s).ProxyAddress; })) {
+                    say('Enter a proxy\'s address for the playlist or under Options, or untick Use a proxy.', 'err');
+                    return;
+                }
+                say('Saving…');
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    c.Sites = sites;
+                    numbers.forEach(function (id) { var n = parseInt($(id).value, 10); if (!isNaN(n)) { c[id] = n; } });
+                    texts.forEach(function (id) { c[id] = $(id).value; });
+                    c.UseInSearch = $('UseInSearch').checked;
+                    return ApiClient.updatePluginConfiguration(pluginId, c);
+                }).then(function () {
+                    // Read back, because the server fills in ids and corrects numbers that are out of range.
+                    return ApiClient.getPluginConfiguration(pluginId);
+                }).then(function (c) { fill(c); say('Saved.', 'ok'); }, function () { say('Couldn\'t save the settings.', 'err'); });
+            });
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                Promise.all([
+                    ApiClient.getJSON(ApiClient.getUrl('WebsiteStreams/Types')),
+                    ApiClient.getPluginConfiguration(pluginId),
+                    ApiClient.getJSON(ApiClient.getUrl('WebsiteStreams/Known'))
+                ]).then(function (r) {
+                    types = r[0];
+
+                    // The kinds that need an address come after the websites that are ready to add.
+                    known = r[2].concat([{ Type: 'iptv' }, { Type: 'peertube' }, { Type: 'feed' }]);
+                    $('WsType').textContent = '';
+                    known.forEach(function (site, i) {
+                        var o = make('option', '', site.Name || 'Other: ' + typeOf(site).Name);
+                        o.value = i;
+                        $('WsType').appendChild(o);
+                    });
+                    fill(r[1]);
+                }).catch(function () {
+                    say('Couldn\'t load the settings. Reload the page to try again.', 'err');
+                }).then(function () { Dashboard.hideLoadingMsg(); });
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>
