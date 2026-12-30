@@ -23,8 +23,8 @@ You're responsible for having the right to show a website's videos to the people
 ## Install
 
 1. In Jellyfin, open **Dashboard → Plugins → Repositories**, click **+** and add:
-   - Name: `KyleRobi Beta`
-   - URL: `https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest-beta.json`
+   - Name: `KyleRobi`
+   - URL: `https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest.json`
 2. Open the plugin **Catalog**, install **Website Streams** and restart Jellyfin.
 
 Requires Jellyfin 12 or newer.
